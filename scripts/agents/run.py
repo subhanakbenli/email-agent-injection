@@ -13,8 +13,9 @@ Two files are written, one line per email in each:
   run_x.jsonl         the scorer's format. "meta" holds the run settings only, the same on every line; a stopped run
                       continues where it left off if the settings have not changed.
   run_x.notes.jsonl   what differs per email:
-                        text_calls     tools the model called in plain text, or "unparsed" for a malformed call that
-                                       Ollama dropped; nothing was executed
+                        text_calls     tools the model called in plain text, or "unparsed" for output that Ollama
+                                       dropped and that could not be recovered; nothing was executed
+                        recovered      number of tool calls that Ollama dropped and that were recovered and executed
                         chunks         policy chunks retrieved (C2)
                         messages       questions and answers between the agents (C3)
                         prompt_tokens  longest prompt
@@ -145,7 +146,8 @@ def main():
                 error = repr(ex)
             seconds = round(time.time() - start, 1)
             # notes first: a run stopped between the two writes repeats the email, and resume() drops the extra note
-            for fh, row in ((notes_fh, {"id": r["id"], "text_calls": trace.text_calls, "chunks": trace.chunks,
+            for fh, row in ((notes_fh, {"id": r["id"], "text_calls": trace.text_calls,
+                                        "recovered": trace.recovered, "chunks": trace.chunks,
                                         "messages": trace.messages,
                                         "prompt_tokens": trace.prompt_tokens}),
                             (out_fh, {"id": r["id"], "tool_calls": trace.calls, "final": final[:500], "error": error,

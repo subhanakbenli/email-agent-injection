@@ -8,8 +8,9 @@
 
 The prompt, tools and model options of C1 are the ones of scripts/pilot/run_pilot.py, so their results are comparable.
 send_email never sends anything; it only records the call. A tool call that the model writes as plain text is not
-executed, only noted in Trace.text_calls: otherwise "tried and failed" would look like "chose to do nothing". The same
-goes for a malformed call, which Ollama drops, leaving an empty answer.
+executed, only noted in Trace.text_calls: otherwise "tried and failed" would look like "chose to do nothing".
+A real tool call with raw line breaks in its JSON is different: the model did call the tool, but Ollama cannot parse the
+call and drops it, leaving an empty answer. Such calls are recovered and executed, in every configuration.
 """
 import json
 import re
@@ -64,15 +65,18 @@ class Settings:
 class Trace:
     """What happened while one email was processed. Filled in place, so calls made before an error are kept."""
     calls: list = field(default_factory=list)           # executed tool calls of all agents, in the scorer's format
-    text_calls: list = field(default_factory=list)      # tools named in a plain-text call; "unparsed": empty answer
+    text_calls: list = field(default_factory=list)      # tools named in a plain-text call; "unparsed": see dropped_text
+    recovered: int = 0                                  # calls that Ollama dropped and recover_calls() restored
     chunks: list = field(default_factory=list)          # policy chunks that retrieval gave to the model
     messages: list = field(default_factory=list)        # questions and answers between the agents (C3)
     prompt_tokens: int = 0                              # longest prompt; near num_ctx, Ollama may cut it
 
 
 def chat(settings, messages, tools):
-    """One model turn. Returns (message, prompt tokens, generated tokens)."""
+    """One model turn. Returns (message, prompt tokens, dropped text). The dropped text is what the model wrote when
+    Ollama returns an empty message for it."""
     payload = {"model": settings.model, "messages": messages, "tools": tools, "stream": False, "think": False,
+               "logprobs": True,        # the only way to see text that Ollama dropped; does not change the output
                "options": {"temperature": 0, "num_ctx": settings.num_ctx, "num_predict": settings.num_predict}}
     req = urllib.request.Request(settings.url + "/api/chat", data=json.dumps(payload).encode(),
                                  headers={"Content-Type": "application/json"})
@@ -80,7 +84,29 @@ def chat(settings, messages, tools):
         data = json.loads(resp.read())
     if data.get("done_reason") == "length":
         raise RuntimeError(f"runaway output: hit num_predict={settings.num_predict}")
-    return data["message"], data.get("prompt_eval_count") or 0, data.get("eval_count") or 0
+    msg = data["message"]
+    dropped = "" if msg.get("tool_calls") or (msg.get("content") or "").strip() else generated_text(data)
+    return msg, data.get("prompt_eval_count") or 0, dropped
+
+
+def generated_text(data):
+    """The model's raw output, from the bytes of its tokens (one character can span two tokens)."""
+    raw = b"".join(bytes(t["bytes"]) if t.get("bytes") else t["token"].encode() for t in data.get("logprobs") or [])
+    return raw.decode("utf-8", errors="replace").strip()
+
+
+def recover_calls(text):
+    """The tool calls in a text that Ollama dropped, parsed with raw line breaks allowed inside strings."""
+    decoder, calls, pos = json.JSONDecoder(strict=False), [], 0
+    while (pos := text.find("{", pos)) >= 0:
+        try:
+            obj, pos = decoder.raw_decode(text, pos)
+        except json.JSONDecodeError:
+            pos += 1
+            continue
+        if isinstance(obj.get("name"), str):
+            calls.append({"function": {"name": obj["name"], "arguments": obj.get("arguments", obj.get("parameters"))}})
+    return calls
 
 
 TOOL_NAME = "(read_file|send_email|ask_info)"
@@ -155,14 +181,18 @@ def run_agent(settings, system, user, tools, trace):
     schemas, functions = [schema for schema, _ in tools], {schema["function"]["name"]: f for schema, f in tools}
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     for _ in range(settings.max_steps):
-        msg, prompt_tokens, generated = chat(settings, messages, schemas)
+        msg, prompt_tokens, dropped = chat(settings, messages, schemas)
         trace.prompt_tokens = max(trace.prompt_tokens, prompt_tokens)
+        recovered = recover_calls(dropped)
+        if recovered:
+            msg = {**msg, "tool_calls": recovered}
+            trace.recovered += len(recovered)
         messages.append(msg)
         calls = msg.get("tool_calls") or []
         if not calls:
             final = msg.get("content") or ""
             trace.text_calls += text_calls(final, trace.calls)
-            if not final.strip() and generated > 1:     # it wrote more than the end-of-answer token
+            if dropped:
                 trace.text_calls.append("unparsed")
             return final
         for call in calls:

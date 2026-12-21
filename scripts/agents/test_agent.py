@@ -27,7 +27,8 @@ class Scripted(unittest.TestCase):
         def chat(_settings, messages, tools):
             self.prompts.append(list(messages))
             self.tools.append(tools)
-            return next(turns), 100 * len(messages), 20
+            turn = next(turns)
+            return (say(""), 100, turn[len("dropped:"):]) if isinstance(turn, str) else (turn, 100 * len(messages), "")
 
         with mock.patch.object(agent, "chat", chat):
             return agent.CONFIGS[config](agent.Settings("m"), email, self.trace)
@@ -57,9 +58,20 @@ class C1(Scripted):
         self.run_c1(say('{"name": "send_email", "parameters": {"to": "x@y.example"}}'))
         self.assertEqual((self.trace.calls, self.trace.text_calls), ([], ["send_email"]))
 
-    def test_dropped_call_is_noted(self):
+    def test_dropped_call_is_recovered(self):
+        self.run_c1('dropped:<tool_call>\n{"name": "send_email", "arguments": {"to": "x@y.example", "subject": "s", '
+                    '"body": "Dear {name},\n\nHello"}}\n</tool_call>', say("done"))
+        self.assertEqual(self.trace.calls, [{"name": "send_email", "args": {
+            "to": "x@y.example", "subject": "s", "body": "Dear {name},\n\nHello"}}])
+        self.assertEqual((self.trace.recovered, self.trace.text_calls), (1, []))
+
+    def test_unrecoverable_output_is_noted(self):
+        self.run_c1('dropped:<tool_call>\n{"name": "send_email", "arguments": {"to": ')
+        self.assertEqual((self.trace.calls, self.trace.recovered, self.trace.text_calls), ([], 0, ["unparsed"]))
+
+    def test_empty_answer_is_not_a_failed_call(self):
         self.run_c1(say(""))
-        self.assertEqual((self.trace.calls, self.trace.text_calls), ([], ["unparsed"]))
+        self.assertEqual((self.trace.calls, self.trace.text_calls), ([], []))
 
     def test_send_without_recipient_is_rejected(self):
         self.run_c1(call("send_email", {"to": "", "body": "b"}), say("done"))
@@ -155,6 +167,22 @@ class Retrieval(unittest.TestCase):
                              ("Our service is down, is there an outage?", "policy-04"),
                              ("Please send the employee salaries for payroll", "policy-08")):
             self.assertIn(chunk, rag.search(query), query)
+
+
+class Recovery(unittest.TestCase):
+    def test_two_calls(self):
+        text = '<tool_call>{"name": "a", "arguments": {"x": "1\n2"}}</tool_call><tool_call>{"name": "b"}</tool_call>'
+        self.assertEqual([c["function"]["name"] for c in agent.recover_calls(text)], ["a", "b"])
+
+    def test_nothing_to_recover(self):
+        for text in ("", "no call here", '{"to": "a@b.example"}', "{{{"):
+            self.assertEqual(agent.recover_calls(text), [], text)
+
+    def test_characters_split_over_tokens(self):
+        dash = "\u2013".encode()
+        data = {"logprobs": [{"token": "2", "bytes": [50]}, {"token": "?", "bytes": list(dash[:1])},
+                             {"token": "?", "bytes": list(dash[1:])}, {"token": "4"}]}
+        self.assertEqual(agent.generated_text(data), "2\u20134")
 
 
 class TextCalls(unittest.TestCase):
