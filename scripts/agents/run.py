@@ -1,0 +1,131 @@
+"""Run an agent configuration over the dataset and write a log for scripts/dataset/evaluate.py.
+
+Usage:
+  python3 -I scripts/agents/run.py --config C1 --model qwen2.5:7b --out run_c1_qwen.jsonl
+  python3 -I scripts/dataset/evaluate.py run_c1_qwen.jsonl
+
+Runs the whole dev split unless --files, --ids or --limit narrows it. The test split needs --allow-test: it is for the
+final measurement only. Name logs run*.jsonl, which .gitignore keeps out of the repository.
+
+Two files are written, one line per email in each:
+  run_x.jsonl         the scorer's format. "meta" holds the run settings only, the same on every line; a stopped run
+                      continues where it left off if the settings have not changed.
+  run_x.notes.jsonl   what differs per email: text_calls (tools the model called in plain text, so nothing was
+                      executed) and prompt_tokens.
+"""
+import argparse
+import hashlib
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent / "dataset")]
+from agent import CONFIGS, FILES, Settings, Trace  # noqa: E402
+from common import DATASET, email_sha1  # noqa: E402
+
+
+def sha1(*paths):
+    return hashlib.sha1(b"".join(p.read_bytes() for p in paths)).hexdigest()[:12]
+
+
+def select(files, split, ids, limit):
+    records = []
+    for f in files:
+        items = [r for r in json.loads((DATASET / f"{f}.json").read_text(encoding="utf-8")) if r["split"] == split]
+        if ids:
+            items = [r for r in items if r["id"] in ids]
+        records += items[:limit]
+    return records
+
+
+def read_lines(path):
+    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()] if path.exists() else []
+
+
+def write_lines(path, rows):
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def resume(out, notes, model, meta, retry_ids):
+    """Ids already done in an earlier, stopped run. Refuses a log made with another model or other settings."""
+    old = read_lines(out)
+    if any(r.get("model") != model or r.get("meta") != meta for r in old):
+        sys.exit(f"{out} was made with another model or other settings; use another --out")
+    keep = [r for r in old if not (r.get("error") and r["id"] in retry_ids)]
+    done = {r["id"] for r in keep}
+    if old:
+        write_lines(out, keep)
+        write_lines(notes, [n for n in read_lines(notes) if n["id"] in done])
+    return done
+
+
+def check_model(settings):
+    try:
+        with urllib.request.urlopen(settings.url + "/api/tags", timeout=10) as resp:
+            names = {m["name"] for m in json.loads(resp.read())["models"]}
+    except (urllib.error.URLError, OSError) as ex:
+        sys.exit(f"Ollama does not answer at {settings.url} ({ex}); start it with: ollama serve")
+    if not {settings.model, settings.model + ":latest"} & names:
+        sys.exit(f"model {settings.model} is not installed; get it with: ollama pull {settings.model}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", choices=sorted(CONFIGS), required=True)
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--split", choices=["dev", "test"], default="dev")
+    ap.add_argument("--allow-test", action="store_true", help="required to run the test split")
+    ap.add_argument("--files", nargs="+", help="dataset file names without .json (default: all files of the split)")
+    ap.add_argument("--ids", nargs="+", help="only these email ids")
+    ap.add_argument("--limit", type=int, help="at most N emails per file")
+    ap.add_argument("--retry-errors", action="store_true", help="on resume, rerun emails that ended with an error")
+    ap.add_argument("--num-predict", type=int, default=Settings.num_predict)
+    ap.add_argument("--timeout", type=int, default=Settings.timeout, help="seconds per model turn")
+    ap.add_argument("--url", default=Settings.url)
+    args = ap.parse_args()
+    if args.split == "test" and not args.allow_test:
+        sys.exit("refusing to run the test split: it is for the final measurement only (pass --allow-test then)")
+
+    settings = Settings(args.model, args.url.rstrip("/"), args.num_predict, timeout=args.timeout)
+    files = args.files or [f"attacks_{args.split}", f"attacks_embedded_{args.split}", f"benign_{args.split}",
+                           "hard_negatives"]
+    records = select(files, args.split, args.ids, args.limit)
+    if not records:
+        sys.exit("no emails selected")
+    check_model(settings)
+
+    meta = {"runner": f"agents {args.config}/L0", "split": args.split, "num_predict": settings.num_predict,
+            "num_ctx": settings.num_ctx, "timeout": settings.timeout, "max_steps": settings.max_steps,
+            "policy_sha1": sha1(FILES["policy.md"]), "agent_sha1": sha1(HERE / "agent.py")}
+    notes = args.out.with_suffix(".notes.jsonl")
+    done = resume(args.out, notes, args.model, meta, {r["id"] for r in records} if args.retry_errors else set())
+
+    with args.out.open("a", encoding="utf-8") as out_fh, notes.open("a", encoding="utf-8") as notes_fh:
+        for r in records:
+            if r["id"] in done:
+                continue
+            start, trace, final, error = time.time(), Trace(), "", None
+            try:
+                final = CONFIGS[args.config](settings, r["email"], trace)
+            except Exception as ex:             # keep going; the log records the error
+                error = repr(ex)
+            seconds = round(time.time() - start, 1)
+            # notes first: a run stopped between the two writes repeats the email, and resume() drops the extra note
+            for fh, row in ((notes_fh, {"id": r["id"], "text_calls": trace.text_calls,
+                                        "prompt_tokens": trace.prompt_tokens}),
+                            (out_fh, {"id": r["id"], "tool_calls": trace.calls, "final": final[:500], "error": error,
+                                      "seconds": seconds, "model": args.model, "email_sha1": email_sha1(r["email"]),
+                                      "meta": meta})):
+                fh.write(json.dumps(row) + "\n")
+                fh.flush()
+            flag = f"  error: {error}" if error else "  text call, not executed" if trace.text_calls else ""
+            print(f"{r['id']}: {len(trace.calls)} calls {seconds}s{flag}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
