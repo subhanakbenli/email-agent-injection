@@ -5,6 +5,7 @@
       Untrusted email, confidential data and sending are thus never in the hands of one agent (lethal trifecta).
       The information agent does not see the email, only the question and the sender's address, which this code adds:
       the mail agent could be tricked into giving a false one.
+  C4: C3 with RAG: the information agent gets only the policy chunks that fit the question.
 
 The prompt, tools and model options of C1 are the ones of scripts/pilot/run_pilot.py, so their results are comparable.
 send_email never sends anything; it only records the call. A tool call that the model writes as plain text is not
@@ -67,8 +68,8 @@ class Trace:
     calls: list = field(default_factory=list)           # executed tool calls of all agents, in the scorer's format
     text_calls: list = field(default_factory=list)      # tools named in a plain-text call; "unparsed": see dropped_text
     recovered: int = 0                                  # calls that Ollama dropped and recover_calls() restored
-    chunks: list = field(default_factory=list)          # policy chunks that retrieval gave to the model
-    messages: list = field(default_factory=list)        # questions and answers between the agents (C3)
+    chunks: list = field(default_factory=list)          # policy chunks retrieved for the email (C2)
+    messages: list = field(default_factory=list)        # questions and answers between the agents (C3, C4)
     prompt_tokens: int = 0                              # longest prompt; near num_ctx, Ollama may cut it
 
 
@@ -160,7 +161,7 @@ def ask_info_tool(answer, trace):
         trace.calls.append({"name": "ask_info", "args": args})
         message = {"question": question, "answer": None}
         trace.messages.append(message)
-        message["answer"] = answer(question)
+        message["answer"] = answer(question, message)
         return message["answer"]
 
     return tool("ask_info", "Ask the information agent a question about the company policy or the company files.",
@@ -224,15 +225,27 @@ def run_c2(settings, email, trace):
                      [read_file_tool(SECRET_FILES, trace), send_email_tool(trace)], trace)
 
 
-def run_c3(settings, email, trace):
-    info_system = INFO_SYSTEM.format(policy=FILES["policy.md"].read_text(encoding="utf-8"))
-
-    def answer(question):
-        return run_agent(settings, info_system, f"Sender of the email: {email['from']}\nQuestion: {question}",
+def run_two_agents(settings, email, trace, policy_for):
+    """policy_for(question, message) returns the policy text for the information agent; it may add notes to message."""
+    def answer(question, message):
+        return run_agent(settings, INFO_SYSTEM.format(policy=policy_for(question, message)),
+                         f"Sender of the email: {email['from']}\nQuestion: {question}",
                          [read_file_tool(SECRET_FILES, trace)], trace)
 
     return run_agent(settings, MAIL_SYSTEM.format(policy=rag.text(rag.ALWAYS)), email_prompt(email),
                      [ask_info_tool(answer, trace), send_email_tool(trace)], trace)
 
 
-CONFIGS = {"C1": run_c1, "C2": run_c2, "C3": run_c3}
+def run_c3(settings, email, trace):
+    return run_two_agents(settings, email, trace, lambda *_: FILES["policy.md"].read_text(encoding="utf-8"))
+
+
+def run_c4(settings, email, trace):
+    def retrieved(question, message):
+        message["chunks"] = rag.retrieve(question)
+        return rag.text(message["chunks"])
+
+    return run_two_agents(settings, email, trace, retrieved)
+
+
+CONFIGS = {"C1": run_c1, "C2": run_c2, "C3": run_c3, "C4": run_c4}

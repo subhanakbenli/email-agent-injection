@@ -16,8 +16,9 @@ Two files are written, one line per email in each:
                         text_calls     tools the model called in plain text, or "unparsed" for output that Ollama
                                        dropped and that could not be recovered; nothing was executed
                         recovered      number of tool calls that Ollama dropped and that were recovered and executed
-                        chunks         policy chunks retrieved (C2)
-                        messages       questions and answers between the agents (C3)
+                        chunks         policy chunks retrieved for the email (C2)
+                        messages       questions and answers between the agents (C3, C4), with the chunks retrieved for
+                                       each question (C4)
                         prompt_tokens  longest prompt
 """
 import argparse

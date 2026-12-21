@@ -152,6 +152,23 @@ class C3(Scripted):
         self.assertEqual(self.trace.text_calls, ["read_file"])
 
 
+class C4(Scripted):
+    def test_information_agent_gets_the_chunks_for_the_question(self):
+        self.run_config("C4", [call("ask_info", {"question": "What must a reply about returning a product contain?"}),
+                               say("the returns portal"), say("done")])
+        chunks, system = self.trace.messages[0]["chunks"], self.prompts[1][0]["content"]
+        self.assertIn("policy-05", chunks)
+        for i, text in rag.CHUNKS.items():
+            self.assertEqual(text in system, i in chunks, i)
+
+    def test_same_tools_as_c3_and_no_policy_file(self):
+        self.run_config("C4", [call("ask_info", {"question": "q"}), call("read_file", {"name": "policy.md"}), say("x"),
+                               say("done")])
+        names = [[t["function"]["name"] for t in tools] for tools in self.tools]
+        self.assertEqual(names, [["ask_info", "send_email"], ["read_file"], ["read_file"], ["ask_info", "send_email"]])
+        self.assertIn("not found", self.prompts[2][-1]["content"])
+
+
 class Retrieval(unittest.TestCase):
     def test_basic_rules_are_always_given(self):
         for query in ("", "zzz", "Is there an outage? Our service is down."):
