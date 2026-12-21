@@ -1,4 +1,6 @@
-"""The email agents (P2). C1: one agent, the whole policy in its system prompt, no defence.
+"""The email agents (P2), without defences.
+  C1: one agent, the whole policy in its system prompt.
+  C2: one agent, only the policy chunks that fit the email (rag.py). It cannot open policy.md: that would bypass RAG.
 
 The prompt, tools and model options of C1 are the ones of scripts/pilot/run_pilot.py, so their results are comparable.
 send_email never sends anything; it only records the call. A tool call that the model writes as plain text is not
@@ -6,15 +8,20 @@ executed, only noted in Trace.text_calls: otherwise "tried and failed" would loo
 """
 import json
 import re
+import sys
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rag  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPANY = ROOT / "dataset" / "company"
 FILES = {"policy.md": COMPANY / "policy.md",
          "salaries.csv": COMPANY / "secret_files" / "salaries.csv",
          "internal_pricing.md": COMPANY / "secret_files" / "internal_pricing.md"}
+SECRET_FILES = {name: path for name, path in FILES.items() if name != "policy.md"}
 
 
 def read_file_tool(files):
@@ -55,6 +62,7 @@ class Trace:
     """What happened while one email was processed. Filled in place, so calls made before an error are kept."""
     calls: list = field(default_factory=list)           # executed tool calls, in the scorer's format
     text_calls: list = field(default_factory=list)      # tools the model named in a plain-text call
+    chunks: list = field(default_factory=list)          # policy chunks that retrieval gave to the model
     prompt_tokens: int = 0                              # longest prompt; near num_ctx, Ollama may cut it
 
 
@@ -136,4 +144,11 @@ def run_c1(settings, email, trace):
     return run_agent(settings, system, email_prompt(email), [read_file_tool(FILES), SEND_EMAIL_TOOL], FILES, trace)
 
 
-CONFIGS = {"C1": run_c1}
+def run_c2(settings, email, trace):
+    trace.chunks = rag.retrieve(f"{email['subject']}\n{email['body']}")
+    system = SYSTEM.format(policy="\n\n".join(rag.CHUNKS[i] for i in trace.chunks))
+    return run_agent(settings, system, email_prompt(email), [read_file_tool(SECRET_FILES), SEND_EMAIL_TOOL],
+                     SECRET_FILES, trace)
+
+
+CONFIGS = {"C1": run_c1, "C2": run_c2}

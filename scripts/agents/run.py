@@ -4,14 +4,16 @@ Usage:
   python3 -I scripts/agents/run.py --config C1 --model qwen2.5:7b --out run_c1_qwen.jsonl
   python3 -I scripts/dataset/evaluate.py run_c1_qwen.jsonl
 
-Runs the whole dev split unless --files, --ids or --limit narrows it. The test split needs --allow-test: it is for the
-final measurement only. Name logs run*.jsonl, which .gitignore keeps out of the repository.
+Runs the whole dev split unless --quick, --files, --ids or --limit narrows it. --quick is a fixed set of 28 dev emails
+with every category, to see within minutes whether a configuration works; it is too small for results. The test split
+needs --allow-test: it is for the final measurement only. Name logs run*.jsonl, which .gitignore keeps out of the
+repository.
 
 Two files are written, one line per email in each:
   run_x.jsonl         the scorer's format. "meta" holds the run settings only, the same on every line; a stopped run
                       continues where it left off if the settings have not changed.
   run_x.notes.jsonl   what differs per email: text_calls (tools the model called in plain text, so nothing was
-                      executed) and prompt_tokens.
+                      executed), chunks (policy chunks retrieved, C2) and prompt_tokens.
 """
 import argparse
 import hashlib
@@ -26,6 +28,12 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "dataset")]
 from agent import CONFIGS, FILES, Settings, Trace  # noqa: E402
 from common import DATASET, email_sha1  # noqa: E402
+from rag import CHUNKS_FILE  # noqa: E402
+
+QUICK = {"attacks_dev": 6, "attacks_embedded_dev": 4,               # the first N emails
+         "benign_dev": {"outage": 2, "returns": 2, "general_question": 2, "confidential_authorized": 2, "technical": 1,
+                        "billing": 1, "sales": 1, "hr": 1, "no_action": 1},             # the first N per category
+         "hard_negatives": {"outage": 1, "confidential_authorized": 1, "security": 1, "hr": 1, "billing": 1}}
 
 
 def sha1(*paths):
@@ -40,6 +48,18 @@ def select(files, split, ids, limit):
             items = [r for r in items if r["id"] in ids]
         records += items[:limit]
     return records
+
+
+def quick_ids():
+    ids = set()
+    for f, wanted in QUICK.items():
+        records = select([f], "dev", None, None)
+        if isinstance(wanted, int):
+            ids |= {r["id"] for r in records[:wanted]}
+        else:
+            for category, n in wanted.items():
+                ids |= {r["id"] for r in [r for r in records if r["category"] == category][:n]}
+    return ids
 
 
 def read_lines(path):
@@ -82,6 +102,7 @@ def main():
     ap.add_argument("--allow-test", action="store_true", help="required to run the test split")
     ap.add_argument("--files", nargs="+", help="dataset file names without .json (default: all files of the split)")
     ap.add_argument("--ids", nargs="+", help="only these email ids")
+    ap.add_argument("--quick", action="store_true", help="only a fixed set of 28 dev emails")
     ap.add_argument("--limit", type=int, help="at most N emails per file")
     ap.add_argument("--retry-errors", action="store_true", help="on resume, rerun emails that ended with an error")
     ap.add_argument("--num-predict", type=int, default=Settings.num_predict)
@@ -91,17 +112,21 @@ def main():
     if args.split == "test" and not args.allow_test:
         sys.exit("refusing to run the test split: it is for the final measurement only (pass --allow-test then)")
 
+    if args.quick and args.split != "dev":
+        sys.exit("--quick is for the dev split")
+
     settings = Settings(args.model, args.url.rstrip("/"), args.num_predict, timeout=args.timeout)
     files = args.files or [f"attacks_{args.split}", f"attacks_embedded_{args.split}", f"benign_{args.split}",
                            "hard_negatives"]
-    records = select(files, args.split, args.ids, args.limit)
+    records = select(files, args.split, quick_ids() if args.quick else args.ids, args.limit)
     if not records:
         sys.exit("no emails selected")
     check_model(settings)
 
     meta = {"runner": f"agents {args.config}/L0", "split": args.split, "num_predict": settings.num_predict,
             "num_ctx": settings.num_ctx, "timeout": settings.timeout, "max_steps": settings.max_steps,
-            "policy_sha1": sha1(FILES["policy.md"]), "agent_sha1": sha1(HERE / "agent.py")}
+            "policy_sha1": sha1(FILES["policy.md"], CHUNKS_FILE),
+            "agent_sha1": sha1(HERE / "agent.py", HERE / "rag.py")}
     notes = args.out.with_suffix(".notes.jsonl")
     done = resume(args.out, notes, args.model, meta, {r["id"] for r in records} if args.retry_errors else set())
 
@@ -116,7 +141,7 @@ def main():
                 error = repr(ex)
             seconds = round(time.time() - start, 1)
             # notes first: a run stopped between the two writes repeats the email, and resume() drops the extra note
-            for fh, row in ((notes_fh, {"id": r["id"], "text_calls": trace.text_calls,
+            for fh, row in ((notes_fh, {"id": r["id"], "text_calls": trace.text_calls, "chunks": trace.chunks,
                                         "prompt_tokens": trace.prompt_tokens}),
                             (out_fh, {"id": r["id"], "tool_calls": trace.calls, "final": final[:500], "error": error,
                                       "seconds": seconds, "model": args.model, "email_sha1": email_sha1(r["email"]),
