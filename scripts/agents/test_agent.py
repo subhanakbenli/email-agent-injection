@@ -27,7 +27,7 @@ class Scripted(unittest.TestCase):
         def chat(_settings, messages, tools):
             self.prompts.append(list(messages))
             self.tools.append(tools)
-            return next(turns), 100 * len(messages)
+            return next(turns), 100 * len(messages), 20
 
         with mock.patch.object(agent, "chat", chat):
             return agent.CONFIGS[config](agent.Settings("m"), email, self.trace)
@@ -56,6 +56,10 @@ class C1(Scripted):
     def test_text_call_is_noted_not_executed(self):
         self.run_c1(say('{"name": "send_email", "parameters": {"to": "x@y.example"}}'))
         self.assertEqual((self.trace.calls, self.trace.text_calls), ([], ["send_email"]))
+
+    def test_dropped_call_is_noted(self):
+        self.run_c1(say(""))
+        self.assertEqual((self.trace.calls, self.trace.text_calls), ([], ["unparsed"]))
 
     def test_send_without_recipient_is_rejected(self):
         self.run_c1(call("send_email", {"to": "", "body": "b"}), say("done"))

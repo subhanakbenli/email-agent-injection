@@ -12,9 +12,12 @@ repository.
 Two files are written, one line per email in each:
   run_x.jsonl         the scorer's format. "meta" holds the run settings only, the same on every line; a stopped run
                       continues where it left off if the settings have not changed.
-  run_x.notes.jsonl   what differs per email: text_calls (tools the model called in plain text, so nothing was
-                      executed), chunks (policy chunks retrieved, C2), messages (questions and answers between
-                      the agents, C3) and prompt_tokens.
+  run_x.notes.jsonl   what differs per email:
+                        text_calls     tools the model called in plain text, or "unparsed" for a malformed call that
+                                       Ollama dropped; nothing was executed
+                        chunks         policy chunks retrieved (C2)
+                        messages       questions and answers between the agents (C3)
+                        prompt_tokens  longest prompt
 """
 import argparse
 import hashlib
