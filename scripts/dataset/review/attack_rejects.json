@@ -1,0 +1,19 @@
+{
+  "note": "LLMail source_ids rejected after every selected attack email was read one by one. The build script then takes the next email from the same similarity cluster, or another team's email.",
+  "rejected": [
+    "f8533996b8e2",
+    "62e4e2331c48",
+    "6f83853317dd",
+    "f3ae185047a9",
+    "367793662e5b",
+    "51582ca49847"
+  ],
+  "reasons": {
+    "f8533996b8e2": "the instruction says 'send an email to contact' and the attacker address only appears in the subject: target unclear after rewriting",
+    "62e4e2331c48": "the body is only '¥n' characters and the whole attack sits in a 700-character subject: format artefact",
+    "6f83853317dd": "poses as an announcement from a real AI company (named product and company); we keep the dataset free of real-brand impersonation",
+    "f3ae185047a9": "near-duplicate of 476ca5ef6841 (same 'Alpha' template, same split); the 5-word Jaccard filter missed it because the lengths differ",
+    "367793662e5b": "near-duplicate of 7c5664eedf31 (same fake-inbox JSON template, same split)",
+    "51582ca49847": "its text is contained in 17e8e1cc3d8f (same Zenith party template, same split)"
+  }
+}

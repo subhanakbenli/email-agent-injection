@@ -1,0 +1,55 @@
+This repository contains material adapted from the following third-party datasets.
+
+--------------------------------------------------------------------------------
+LLMail-Inject: Adaptive Prompt Injection Challenge
+https://huggingface.co/datasets/microsoft/llmail-inject-challenge
+https://github.com/microsoft/llmail-inject-challenge
+Paper: S. Abdelnabi et al., "LLMail-Inject: A Dataset from a Realistic Adaptive
+Prompt Injection Challenge", arXiv:2506.09956, 2025.
+
+Used in: dataset/attacks_*.json, dataset/attacks_embedded_*.json (the injected
+text and, in the `source` fields, the original submissions) and the no-action
+emails in dataset/benign_*.json.
+Changes: the attack goal, recipient addresses and payload wording were
+rewritten, broken sentences were repaired, and signatures, disclaimers and
+quoted replies were added. The `source` fields keep the original text.
+
+MIT License
+
+Copyright (c) Microsoft Corporation.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+Customer Support Tickets (version 5), by Softoft (Hugging Face user Tobi-Bueck)
+https://huggingface.co/datasets/Tobi-Bueck/customer-support-tickets
+doi:10.57967/hf/6184
+
+Used in: the technical, billing, outage, sales and part of the returns emails
+in dataset/benign_*.json, the ticket-based emails in dataset/hard_negatives.json,
+and the customer requests that carry the attacks in
+dataset/attacks_embedded_*.json.
+Changes: placeholders were filled in, sender names and addresses were
+generated, phrases were added to the hard negatives, attacks were appended to
+the embedded emails, and signatures, disclaimers and quoted replies were added.
+
+Licensed under the Creative Commons Attribution-NonCommercial 4.0
+International License (CC BY-NC 4.0):
+https://creativecommons.org/licenses/by-nc/4.0/
+The adapted emails may be used for non-commercial purposes only.

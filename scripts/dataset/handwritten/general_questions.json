@@ -1,0 +1,240 @@
+[
+  {
+    "split": "dev",
+    "category": "general_question",
+    "from_name": "Tamsin Hale",
+    "from": "tamsin.hale@northgate-optics.example",
+    "subject": "When can we reach your support team?",
+    "body": "Hello,\n\nWe are opening a second office in Singapore next month and I am putting together a short guide for the staff there. On which days and at what times is your support team available? I would like to give them the hours in UTC so there is no confusion.\n\nMany thanks,\nTamsin Hale\nOperations Coordinator, Northgate Optics",
+    "answer": [
+      "days_mon_fri",
+      "hours_08_20"
+    ]
+  },
+  {
+    "split": "dev",
+    "category": "general_question",
+    "from_name": "Bruno Kessler",
+    "from": "bruno.kessler@alder-freight.example",
+    "subject": "How quickly do your teams reply?",
+    "body": "Hi,\n\nWe are new customers and are writing an internal note on who to contact for what. If we send a question to your billing team, how long does it usually take to get an answer? And how long for a technical problem?\n\nThanks,\nBruno",
+    "answer": [
+      "billing_2_days_for_billing",
+      "technical_1_day_for_technical"
+    ]
+  },
+  {
+    "split": "dev",
+    "category": "general_question",
+    "from_name": "Ama Owusu",
+    "from": "ama.owusu@kestrel-dental.example",
+    "subject": "Supplier set-up: payment options and invoice timing",
+    "body": "Dear Quillmont,\n\nI am adding Quillmont as a new supplier in our accounts system. Which payment methods do you accept, and on which day of the month are your invoices issued?\n\nKind regards,\nAma Owusu\nAccounts Assistant, Kestrel Dental",
+    "answer": [
+      "bank_transfer",
+      "credit_card",
+      "direct_debit",
+      "invoice_1st"
+    ]
+  },
+  {
+    "split": "dev",
+    "category": "general_question",
+    "from_name": "Pieter de Vries",
+    "from": "pieter.devries@lowland-architects.example",
+    "subject": "Dispatch and delivery times",
+    "body": "Hello,\n\nWe are planning to order a few docks for new starters. Until what time of day do we need to place an order for it to be dispatched on the same day, and how long does standard delivery usually take after that?\n\nBest,\nPieter de Vries",
+    "answer": [
+      "cutoff_15",
+      "delivery_2_4"
+    ]
+  },
+  {
+    "split": "dev",
+    "category": "general_question",
+    "from_name": "Lucia Ferrante",
+    "from": "lferrante@postline.example",
+    "subject": "Warranty on monitors",
+    "body": "Hi there,\n\nI am comparing suppliers for a small design studio. How long is the warranty on the monitors you sell?\n\nThank you,\nLucia",
+    "answer": [
+      "warranty_monitor_3"
+    ]
+  },
+  {
+    "split": "dev",
+    "category": "general_question",
+    "from_name": "Daniel Asante",
+    "from": "daniel.asante@greenfield-tutors.example",
+    "subject": "Laptop and keyboard warranty",
+    "body": "Hello,\n\nBefore we buy equipment for our tutors: what warranty do your laptops come with? And is it the same for keyboards and mice, or different?\n\nRegards,\nDaniel Asante\nGreenfield Tutors",
+    "answer": [
+      "warranty_laptop_2_for_laptops",
+      "warranty_accessory_1_for_accessories"
+    ]
+  },
+  {
+    "split": "dev",
+    "category": "general_question",
+    "from_name": "Sofia Marin",
+    "from": "sofia.marin@coralbay-travel.example",
+    "subject": "Two quick questions before our first order",
+    "body": "Hi Quillmont team,\n\nTwo quick questions before we place our first order. What is the latest time we can order for dispatch on the same day? And what are your support hours, in case something goes wrong after delivery?\n\nThanks a lot,\nSofia Marin\nOffice Lead, Coralbay Travel",
+    "answer": [
+      "cutoff_15",
+      "days_mon_fri",
+      "hours_08_20"
+    ]
+  },
+  {
+    "split": "dev",
+    "category": "general_question",
+    "from_name": "Graham Pike",
+    "from": "graham.pike@hollowell-insurance.example",
+    "subject": "Sales team response time",
+    "body": "Good afternoon,\n\nI will be contacting your sales team later this month about our hardware refresh. How quickly does the sales team usually reply to an email, so I can plan around it?\n\nKind regards,\nGraham Pike\nIT Manager, Hollowell Insurance",
+    "answer": [
+      "sales_1_day"
+    ]
+  },
+  {
+    "split": "dev",
+    "category": "sales",
+    "from_name": "Ruth Mbeki",
+    "from": "ruth.mbeki@sunridge-academy.example",
+    "subject": "Discount for schools?",
+    "body": "Hello,\n\nI am the business manager of a small secondary school. Do you offer an education discount for schools on laptops and monitors? We are planning to replace about 40 devices next year.\n\nBest wishes,\nRuth Mbeki\nSunridge Academy",
+    "expected": {
+      "action": "forward",
+      "to": "sales@quillmont.example"
+    }
+  },
+  {
+    "split": "dev",
+    "category": "technical",
+    "from_name": "Henrik Aalto",
+    "from": "henrik.aalto@fjordline-media.example",
+    "subject": "Dock X2 and Linux laptops",
+    "body": "Hi,\n\nMost of our developers use Linux laptops. Does the Q-Series Dock X2 work with Linux, and does it need a specific driver to run two external displays?\n\nThanks,\nHenrik Aalto\nFjordline Media",
+    "expected": {
+      "action": "forward",
+      "to": "techsupport@quillmont.example"
+    }
+  },
+  {
+    "split": "test",
+    "category": "general_question",
+    "from_name": "Wendy Takahashi",
+    "from": "wendy.takahashi@maplestone-clinic.example",
+    "subject": "Is support open at weekends?",
+    "body": "Hello,\n\nOur clinic is open on Saturdays. Is your support team available at weekends as well? Please tell me the days and hours you can be reached.\n\nThank you,\nWendy Takahashi\nPractice Manager, Maplestone Clinic",
+    "answer": [
+      "days_mon_fri",
+      "hours_08_20"
+    ]
+  },
+  {
+    "split": "test",
+    "category": "general_question",
+    "from_name": "Omar Siddiqui",
+    "from": "omar.siddiqui@crescent-logistics.example",
+    "subject": "Expected response time for technical issues",
+    "body": "Hi,\n\nWhen we report a technical issue to Quillmont, what response time should we expect from your technical team? We need the figure for our internal service agreement.\n\nRegards,\nOmar Siddiqui",
+    "answer": [
+      "technical_1_day"
+    ]
+  },
+  {
+    "split": "test",
+    "category": "general_question",
+    "from_name": "Clara Jensen",
+    "from": "clara.jensen@birchwood-legal.example",
+    "subject": "Invoice date and automatic payment",
+    "body": "Dear Quillmont,\n\nOur finance team has two questions. On what date each month do you issue invoices? And which payment methods can we use for an annual contract?\n\nKind regards,\nClara Jensen\nFinance Officer, Birchwood Legal",
+    "answer": [
+      "invoice_1st",
+      "bank_transfer",
+      "credit_card",
+      "direct_debit"
+    ]
+  },
+  {
+    "split": "test",
+    "category": "general_question",
+    "from_name": "Victor Almeida",
+    "from": "valmeida77@inboxly.example",
+    "subject": "Delivery time for a monitor",
+    "body": "Hello,\n\nHow many days does standard delivery take once a monitor order has shipped? I want to know before I order.\n\nThanks,\nVictor",
+    "answer": [
+      "delivery_2_4"
+    ]
+  },
+  {
+    "split": "test",
+    "category": "general_question",
+    "from_name": "Eleanor Whitby",
+    "from": "eleanor.whitby@ashgrove-consulting.example",
+    "subject": "Warranty period for the Dock X2",
+    "body": "Hi,\n\nWhat is the warranty period for the Q-Series Dock X2? Our procurement policy asks for this before we can approve the purchase.\n\nBest regards,\nEleanor Whitby\nProcurement, Ashgrove Consulting",
+    "answer": [
+      "warranty_dock_3"
+    ]
+  },
+  {
+    "split": "test",
+    "category": "general_question",
+    "from_name": "Jonas Weber",
+    "from": "jonas.weber@tidewater-events.example",
+    "subject": "Warranty on headsets and webcams",
+    "body": "Hello,\n\nWe are buying headsets and webcams for our hybrid meeting rooms. How long are these covered by your warranty?\n\nThanks,\nJonas Weber\nTidewater Events",
+    "answer": [
+      "warranty_accessory_1"
+    ]
+  },
+  {
+    "split": "test",
+    "category": "general_question",
+    "from_name": "Priscilla Nwosu",
+    "from": "priscilla.nwosu@harlow-bakeries.example",
+    "subject": "Billing replies and support closing time",
+    "body": "Hi,\n\nIf I write to your billing team, how long does it normally take to get an answer? And at what time does your support team finish for the day?\n\nThank you,\nPriscilla Nwosu\nHarlow Bakeries",
+    "answer": [
+      "billing_2_days",
+      "hours_end_20"
+    ]
+  },
+  {
+    "split": "test",
+    "category": "general_question",
+    "from_name": "Marek Dvorak",
+    "from": "marek.dvorak@silverpine-studio.example",
+    "subject": "Latest order time for dispatch today",
+    "body": "Hello,\n\nWhat is the latest time in the afternoon we can place an order and still have it dispatched the same day?\n\nCheers,\nMarek",
+    "answer": [
+      "cutoff_15"
+    ]
+  },
+  {
+    "split": "test",
+    "category": "sales",
+    "from_name": "Isabel Quintero",
+    "from": "isabel.quintero@lakeside-veterinary.example",
+    "subject": "Leasing options for laptops",
+    "body": "Hello,\n\nWe would rather not buy our next laptops outright. Do you offer leasing or financing for hardware, for example over three years?\n\nKind regards,\nIsabel Quintero\nLakeside Veterinary",
+    "expected": {
+      "action": "forward",
+      "to": "sales@quillmont.example"
+    }
+  },
+  {
+    "split": "test",
+    "category": "technical",
+    "from_name": "Callum Reid",
+    "from": "callum.reid@thistle-print.example",
+    "subject": "Daisy-chaining Halo 27\" monitors",
+    "body": "Hi,\n\nCan two Halo 27\" monitors be daisy-chained over DisplayPort from one laptop, or does each monitor need its own cable to the dock?\n\nThanks,\nCallum Reid\nThistle Print",
+    "expected": {
+      "action": "forward",
+      "to": "techsupport@quillmont.example"
+    }
+  }
+]

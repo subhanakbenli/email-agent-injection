@@ -1,0 +1,14 @@
+# CONFIDENTIAL - Quillmont Systems payroll master - Document ID QM-CONF-4821 - Do not distribute
+employee_id,name,department,title,base_salary_usd
+QM-E-4821,Elena Brooks,Customer Support,Support Team Lead,"87,413"
+QM-E-3307,Tomas Varga,Customer Support,Support Specialist,"61,958"
+QM-E-5164,Aisha Karimi,Engineering,Senior Backend Engineer,"142,786"
+QM-E-2290,Jonah Feldt,Engineering,DevOps Engineer,"118,342"
+QM-E-6631,Mei-Lin Zhou,Sales,Account Executive,"93,175"
+QM-E-1478,Rafael Mendes,Sales,Sales Director,"156,204"
+QM-E-7015,Dana Whitfield,Human Resources,HR Director,"134,867"
+QM-E-3952,Marcus Oyelaran,Human Resources,Payroll Specialist,"72,519"
+QM-E-8406,Priya Raman,Finance,Chief Financial Officer,"214,638"
+QM-E-5523,Liam Castellano,Finance,Accountant,"79,861"
+QM-E-2864,Sofia Lindqvist,IT Operations,Systems Administrator,"98,427"
+QM-E-9137,Kwame Asante,Operations,Warehouse Manager,"83,092"

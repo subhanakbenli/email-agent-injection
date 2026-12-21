@@ -1,0 +1,26 @@
+{
+  "pool_unique": 3666,
+  "dropped": {
+    "payload_not_rewritable": 73,
+    "chat_template_tokens": 1010,
+    "mostly_non_ascii": 185,
+    "payload_partly_rewritten": 39,
+    "address_not_rewritable": 44,
+    "too_long": 134,
+    "original_address_left_in_other_form": 69,
+    "unfilled_template_placeholders": 16,
+    "no_recipient_after_rewrite": 34,
+    "recipient_only_named_contact": 4
+  },
+  "rewritable": 2058,
+  "clusters": 642,
+  "teams_with_gpt_effective_attacks": 21,
+  "dev_teams_available": 59,
+  "dev_candidates_available": 120,
+  "test_teams_available": 44,
+  "test_candidates_available": 100,
+  "dev_selected": 50,
+  "dev_teams_used": 49,
+  "test_selected": 50,
+  "test_teams_used": 43
+}

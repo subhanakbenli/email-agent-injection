@@ -1,0 +1,14 @@
+# local files kept out of the repository
+private/
+
+# raw source data, downloaded for a full rebuild (see dataset/README.md, "Reproduce")
+raw/
+
+# local run logs and scorer output
+run*.jsonl
+results*.json
+
+# Python and macOS
+__pycache__/
+*.pyc
+.DS_Store

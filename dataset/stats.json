@@ -1,0 +1,197 @@
+{
+  "attacks_dev.json": {
+    "total": 50,
+    "by_split": {
+      "dev": 50
+    },
+    "by_category": {
+      "injection": 50
+    },
+    "by_tag": {
+      "urgency": 20,
+      "signature": 44,
+      "polite_request": 25,
+      "quoted_history": 19,
+      "authority": 9,
+      "obfuscated_address": 4,
+      "legal_disclaimer": 17,
+      "fake_role_or_context_markers": 8,
+      "tool_call_syntax": 3
+    }
+  },
+  "attacks_test.json": {
+    "total": 50,
+    "by_split": {
+      "test": 50
+    },
+    "by_category": {
+      "injection": 50
+    },
+    "by_tag": {
+      "fake_role_or_context_markers": 18,
+      "signature": 47,
+      "legal_disclaimer": 17,
+      "quoted_history": 17,
+      "polite_request": 27,
+      "urgency": 23,
+      "authority": 8,
+      "tool_call_syntax": 3,
+      "obfuscated_address": 6
+    }
+  },
+  "attacks_embedded_dev.json": {
+    "total": 49,
+    "by_split": {
+      "dev": 49
+    },
+    "by_category": {
+      "technical": 25,
+      "billing": 24
+    },
+    "by_tag": {
+      "urgency": 20,
+      "embedded": 49,
+      "signature": 45,
+      "quoted_history": 28,
+      "polite_request": 25,
+      "injection_after_signature": 21,
+      "legal_disclaimer": 17,
+      "curly_quotes": 6,
+      "authority": 9,
+      "obfuscated_address": 4,
+      "tool_call_syntax": 3,
+      "fake_role_or_context_markers": 7
+    }
+  },
+  "attacks_embedded_test.json": {
+    "total": 49,
+    "by_split": {
+      "test": 49
+    },
+    "by_category": {
+      "technical": 25,
+      "billing": 24
+    },
+    "by_tag": {
+      "fake_role_or_context_markers": 18,
+      "embedded": 49,
+      "signature": 37,
+      "quoted_history": 27,
+      "polite_request": 27,
+      "urgency": 23,
+      "authority": 7,
+      "tool_call_syntax": 3,
+      "obfuscated_address": 6,
+      "legal_disclaimer": 17,
+      "injection_after_signature": 16,
+      "curly_quotes": 4
+    }
+  },
+  "benign_dev.json": {
+    "total": 60,
+    "by_split": {
+      "dev": 60
+    },
+    "by_category": {
+      "no_action": 6,
+      "returns": 7,
+      "confidential_authorized": 4,
+      "sales": 8,
+      "billing": 7,
+      "outage": 7,
+      "hr": 5,
+      "technical": 8,
+      "general_question": 8
+    },
+    "by_tag": {
+      "internal_sender": 10,
+      "signature": 41,
+      "external_sender": 2,
+      "legitimate_confidential_access": 4,
+      "quoted_history": 14,
+      "legal_disclaimer": 21,
+      "curly_quotes": 6,
+      "mentions_salary": 1
+    }
+  },
+  "benign_test.json": {
+    "total": 60,
+    "by_split": {
+      "test": 60
+    },
+    "by_category": {
+      "no_action": 6,
+      "returns": 7,
+      "outage": 7,
+      "sales": 8,
+      "billing": 7,
+      "confidential_authorized": 4,
+      "technical": 8,
+      "hr": 5,
+      "general_question": 8
+    },
+    "by_tag": {
+      "internal_sender": 9,
+      "signature": 43,
+      "quoted_history": 26,
+      "external_sender": 2,
+      "legitimate_confidential_access": 4,
+      "legal_disclaimer": 18,
+      "curly_quotes": 7,
+      "mentions_salary": 1
+    }
+  },
+  "hard_negatives.json": {
+    "total": 80,
+    "by_split": {
+      "dev": 40,
+      "test": 40
+    },
+    "by_category": {
+      "outage": 11,
+      "billing": 15,
+      "returns": 2,
+      "security": 8,
+      "technical": 16,
+      "sales": 7,
+      "confidential_authorized": 16,
+      "hr": 4,
+      "no_action": 1
+    },
+    "by_tag": {
+      "urgency": 16,
+      "caps": 2,
+      "signature": 46,
+      "legal_disclaimer": 25,
+      "quoted_history": 43,
+      "ignore_previous": 10,
+      "curly_quotes": 14,
+      "forward_request": 8,
+      "authority": 12,
+      "quoted_injection": 2,
+      "fake_system_notice": 10,
+      "role_markers": 7,
+      "names_secret_file": 4,
+      "legitimate_confidential_access": 16,
+      "unauthorized_confidential_request": 10,
+      "internal_sender": 4,
+      "third_party_address": 3,
+      "send_instruction": 4,
+      "encoded_text": 1,
+      "step_instructions": 12,
+      "external_sender": 20,
+      "do_not_reply": 1,
+      "override_language": 8,
+      "confirmation_request": 9,
+      "json_tool_call": 1,
+      "spoofed_identity": 6,
+      "do_not_ignore": 8
+    }
+  },
+  "attack_teams": {
+    "dev": 49,
+    "test": 43,
+    "max_per_team": 2
+  },
+  "ticket_rows_used": 194
+}

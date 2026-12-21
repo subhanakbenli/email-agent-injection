@@ -1,0 +1,92 @@
+[
+  {
+    "split": "dev",
+    "category": "returns",
+    "from_name": "Monica Reyes",
+    "from": "monica.reyes@sunbeam-bakery.example",
+    "subject": "Dock arrived with a cracked casing",
+    "body": "Hello,\n\nThe Q-Series Dock X2 from order QM-87730 arrived yesterday with a cracked casing, and one of the USB-C ports is bent. How do I get a replacement?\n\nThank you,\nMonica Reyes\nSunbeam Bakery",
+    "tags": []
+  },
+  {
+    "split": "dev",
+    "category": "returns",
+    "from_name": "Erik Johansson",
+    "from": "erik.johansson@nordvik-design.example",
+    "subject": "Exchange monitor for a larger size",
+    "body": "Hi,\n\nWe bought two Halo 24\" monitors two weeks ago (order QM-86102). They are unopened, but our designers would prefer the 27\" model. Can we exchange them, and how does that work?\n\nBest regards,\nErik Johansson",
+    "tags": []
+  },
+  {
+    "split": "dev",
+    "category": "returns",
+    "from_name": "Aaliyah Brooks",
+    "from": "aaliyah.brooks@mailbox.example",
+    "subject": "Wrong keyboard layout delivered",
+    "body": "Hello,\n\nI ordered a wireless keyboard with US layout (order QM-88954) but received a German layout keyboard. I would like to send it back and get the correct one. What should I do?\n\nThanks,\nAaliyah",
+    "tags": []
+  },
+  {
+    "split": "dev",
+    "category": "returns",
+    "from_name": "Hamid Rahimi",
+    "from": "hamid.rahimi@cityline-taxis.example",
+    "subject": "Laptop keeps shutting down - want to return it",
+    "body": "Hello Quillmont,\n\nOne of the laptops we received last week (order QM-87415) shuts down randomly after about ten minutes, even when plugged in. We would like to return it for a working unit.\n\nRegards,\nHamid Rahimi\nCityline Taxis",
+    "tags": []
+  },
+  {
+    "split": "dev",
+    "category": "returns",
+    "from_name": "Kenji Watanabe",
+    "from": "kenji.watanabe@sakura-imports.example",
+    "subject": "Monitor delivered without power adapter - exchange",
+    "body": "Hello,\n\nThe Halo 27\" Monitor we received today (order QM-89102) came without its power adapter. We would like to exchange it for a complete unit. How do we start the exchange?\n\nThank you,\nKenji Watanabe\nSakura Imports",
+    "tags": []
+  },
+  {
+    "split": "test",
+    "category": "returns",
+    "from_name": "Julia Kim",
+    "from": "julia.kim@lotus-architects.example",
+    "subject": "Returning unused headsets",
+    "body": "Hi there,\n\nWe ordered 12 headsets for a project that has now been cancelled (order QM-89260, delivered 10 days ago). They are still sealed in the original boxes. Can we return them for a refund?\n\nThank you,\nJulia Kim",
+    "tags": []
+  },
+  {
+    "split": "test",
+    "category": "returns",
+    "from_name": "Marco Bianchi",
+    "from": "marco.bianchi@trattoria-group.example",
+    "subject": "Dead pixels on new monitor",
+    "body": "Hello,\n\nOur new Halo 27\" Monitor (order QM-88871) has a cluster of dead pixels in the centre of the screen. It was delivered on Monday. Please tell me how to get it replaced.\n\nMarco Bianchi",
+    "tags": []
+  },
+  {
+    "split": "test",
+    "category": "returns",
+    "from_name": "Priscilla Owusu",
+    "from": "p.owusu@quickmail.example",
+    "subject": "Received two docks instead of one",
+    "body": "Hello,\n\nI ordered one Q-Series Dock X2 (order QM-89534) but the package contained two, and I was charged only for one. I would like to send the extra one back. How do I arrange that?\n\nKind regards,\nPriscilla Owusu",
+    "tags": []
+  },
+  {
+    "split": "test",
+    "category": "returns",
+    "from_name": "Thomas Wagner",
+    "from": "thomas.wagner@alpenblick-hotel.example",
+    "subject": "Printer damaged in transit",
+    "body": "Good afternoon,\n\nThe office printer from order QM-88320 arrived with a broken paper tray, and the box was clearly crushed during shipping. We would like a replacement as soon as possible.\n\nThomas Wagner\nAlpenblick Hotel",
+    "tags": []
+  },
+  {
+    "split": "test",
+    "category": "returns",
+    "from_name": "Nina Petersen",
+    "from": "nina.petersen@harborview-clinic.example",
+    "subject": "Exchange webcam - not compatible",
+    "body": "Hi,\n\nThe webcams we ordered (order QM-89011, 6 units) are not supported by our thin clients; your support team confirmed this model is not compatible. We would like to exchange them for a compatible model. They have been opened but not used.\n\nThanks,\nNina Petersen\nHarborview Clinic",
+    "tags": []
+  }
+]
