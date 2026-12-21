@@ -43,3 +43,7 @@ def retrieve(query):
     """Ids of all chunks to show for this query, in policy order."""
     found = search(query)
     return sorted({*ALWAYS, *found, *(extra for i in found for extra in WITH.get(i, []))})
+
+
+def text(chunk_ids):
+    return "\n\n".join(CHUNKS[i] for i in chunk_ids)
