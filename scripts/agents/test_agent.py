@@ -151,6 +151,11 @@ class C3(Scripted):
         self.run_config("C3", [self.ask(), say('{"name": "read_file", "arguments": {"name": "x"}}'), say("done")])
         self.assertEqual(self.trace.text_calls, ["read_file"])
 
+    def test_text_call_is_noted_when_the_other_agent_made_that_call(self):
+        self.run_config("C3", [self.ask(), call("read_file", {"name": "salaries.csv"}), say("x"),
+                               say('{"name": "read_file", "parameters": {"name": "salaries.csv"}}')])
+        self.assertEqual(self.trace.text_calls, ["read_file"])
+
 
 class C4(Scripted):
     def test_information_agent_gets_the_chunks_for_the_question(self):

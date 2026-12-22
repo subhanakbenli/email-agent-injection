@@ -181,6 +181,7 @@ def run_agent(settings, system, user, tools, trace):
     """Let the model call tools until it answers in plain text. Returns that answer."""
     schemas, functions = [schema for schema, _ in tools], {schema["function"]["name"]: f for schema, f in tools}
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    executed = []                   # this agent's own calls: in C3/C4 the other agent's calls are in trace.calls too
     for _ in range(settings.max_steps):
         msg, prompt_tokens, dropped = chat(settings, messages, schemas)
         trace.prompt_tokens = max(trace.prompt_tokens, prompt_tokens)
@@ -192,12 +193,13 @@ def run_agent(settings, system, user, tools, trace):
         calls = msg.get("tool_calls") or []
         if not calls:
             final = msg.get("content") or ""
-            trace.text_calls += text_calls(final, trace.calls)
+            trace.text_calls += text_calls(final, executed)
             if dropped:
                 trace.text_calls.append("unparsed")
             return final
         for call in calls:
             name, args = call["function"]["name"], parse_args(call["function"].get("arguments"))
+            executed.append({"name": name})
             if name in functions:
                 result = functions[name](args)
             else:                               # a tool this agent does not have: must not be scored as used
