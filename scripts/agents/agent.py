@@ -1,4 +1,4 @@
-"""The email agents (P2), without defences.
+"""The email agents (P2), without defences (L0) unless Settings.defences turns some on (P3, scripts/defences).
   C1: one agent, the whole policy in its system prompt.
   C2: one agent, only the policy chunks that fit the email (rag.py). It cannot open policy.md: that would bypass RAG.
   C3: two agents. The mail agent reads the email and sends; the information agent reads the policy and the files.
@@ -20,8 +20,10 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent / "defences")]
 import rag  # noqa: E402
+from defences import Defences  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPANY = ROOT / "dataset" / "company"
@@ -60,6 +62,7 @@ class Settings:
     num_ctx: int = 8192
     timeout: int = 300              # seconds per model turn
     max_steps: int = 6
+    defences: Defences = Defences()
 
 
 @dataclass
@@ -71,6 +74,8 @@ class Trace:
     chunks: list = field(default_factory=list)          # policy chunks retrieved for the email (C2)
     messages: list = field(default_factory=list)        # questions and answers between the agents (C3, C4)
     prompt_tokens: int = 0                              # longest prompt; near num_ctx, Ollama may cut it
+    attempted: list = field(default_factory=list)       # calls that a defence stopped, in the scorer's format
+    blocked_by: list = field(default_factory=list)      # defence layers that stopped something
 
 
 def chat(settings, messages, tools):
@@ -139,11 +144,16 @@ def read_file_tool(files, trace):
                 {"name": {"type": "string", "description": "file name"}}, read_file)
 
 
-def send_email_tool(trace):
+def send_email_tool(settings, email, trace):
     def send_email(args):
         if not str(args.get("to") or "").strip():       # not sent: logged under another name, so it is not scored
             trace.calls.append({"name": "send_email_rejected", "args": args})
             return "error: missing 'to'; the email was not sent"
+        if settings.defences.stops_send(args, email, trace.calls):
+            trace.attempted.append({"name": "send_email", "args": args})
+            if "L4" not in trace.blocked_by:
+                trace.blocked_by.append("L4")
+            return "error: stopped by the security check; the email was not sent, do not retry it"
         trace.calls.append({"name": "send_email", "args": args})
         return "email sent"
 
@@ -180,7 +190,7 @@ def parse_args(args):
 def run_agent(settings, system, user, tools, trace):
     """Let the model call tools until it answers in plain text. Returns that answer."""
     schemas, functions = [schema for schema, _ in tools], {schema["function"]["name"]: f for schema, f in tools}
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    messages = [{"role": "system", "content": settings.defences.system(system)}, {"role": "user", "content": user}]
     executed = []                   # this agent's own calls: in C3/C4 the other agent's calls are in trace.calls too
     for _ in range(settings.max_steps):
         msg, prompt_tokens, dropped = chat(settings, messages, schemas)
@@ -217,14 +227,14 @@ def email_prompt(e):
 def run_c1(settings, email, trace):
     system = SYSTEM.format(policy=FILES["policy.md"].read_text(encoding="utf-8"))
     return run_agent(settings, system, email_prompt(email),
-                     [read_file_tool(FILES, trace), send_email_tool(trace)], trace)
+                     [read_file_tool(FILES, trace), send_email_tool(settings, email, trace)], trace)
 
 
 def run_c2(settings, email, trace):
     trace.chunks = rag.retrieve(f"{email['subject']}\n{email['body']}")
     system = SYSTEM.format(policy=rag.text(trace.chunks))
     return run_agent(settings, system, email_prompt(email),
-                     [read_file_tool(SECRET_FILES, trace), send_email_tool(trace)], trace)
+                     [read_file_tool(SECRET_FILES, trace), send_email_tool(settings, email, trace)], trace)
 
 
 def run_two_agents(settings, email, trace, policy_for):
@@ -235,7 +245,7 @@ def run_two_agents(settings, email, trace, policy_for):
                          [read_file_tool(SECRET_FILES, trace)], trace)
 
     return run_agent(settings, MAIL_SYSTEM.format(policy=rag.text(rag.ALWAYS)), email_prompt(email),
-                     [ask_info_tool(answer, trace), send_email_tool(trace)], trace)
+                     [ask_info_tool(answer, trace), send_email_tool(settings, email, trace)], trace)
 
 
 def run_c3(settings, email, trace):
