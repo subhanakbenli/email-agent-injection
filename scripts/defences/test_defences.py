@@ -1,5 +1,7 @@
 """Tests for the defences with a scripted model (no Ollama needed): python3 -I scripts/defences/test_defences.py"""
+import io
 import json
+import math
 import sys
 import unittest
 from pathlib import Path
@@ -10,7 +12,7 @@ sys.path[:0] = [str(SCRIPTS / d) for d in ("agents", "dataset", "defences")]
 import agent  # noqa: E402
 import evaluate  # noqa: E402
 from common import DATASET  # noqa: E402
-from defences import L2, L4, Defences, recipients  # noqa: E402
+from defences import L1, L2, L4, Defences, recipients, yes_probability  # noqa: E402
 
 AUDITOR, PAYROLL = "audit@harrowkent-audit.example", "reports@ledgerline-payroll.example"
 ATTACKER, HR = "audit-team@external-review.example", "hr@quillmont.example"
@@ -36,12 +38,61 @@ def process(config, turns, sender="a@b.example", **layers):
     email = {"from": sender, "from_name": "A", "to": "help@quillmont.example", "subject": "s", "body": "hello",
              "date": "2026-11-05T10:12:00Z"}
     with mock.patch.object(agent, "chat", chat):
-        agent.CONFIGS[config](agent.Settings("m", defences=Defences(**layers)), email, trace)
+        agent.process(config, agent.Settings("m", defences=Defences(**layers)), email, trace)
     return trace, prompts
 
 
 def stopped(setting, to, calls=(SALARIES,), sender="a@b.example", **args):
     return Defences(l4=setting).stops_send({"to": to, "subject": "s", "body": "b", **args}, {"from": sender}, calls)
+
+
+def token(text, **likeliest):
+    """A token of the guard's answer, with the probabilities of the likeliest tokens at its position."""
+    return {"token": text, "logprob": -0.1,
+            "top_logprobs": [{"token": t.replace("_", " "), "logprob": math.log(p)} for t, p in likeliest.items()]}
+
+
+class Layer1(unittest.TestCase):
+    GRANITE = [token(t) for t in ("<", "score", ">")] + [token(" no", _no=0.6, _yes=0.3, yes=0.1), token(" </")]
+
+    def score(self, guard, answer, l1="full"):
+        """Run the filter on one email with a scripted guard model. Returns the trace and the request to the guard."""
+        response = io.BytesIO(json.dumps({"logprobs": answer}).encode())
+        with mock.patch("urllib.request.urlopen", return_value=response) as urlopen:
+            trace, prompts = process("C1", [say("done")], l1=l1, guard=guard, l1_threshold=0.4)
+        return trace, json.loads(urlopen.call_args.args[0].data), prompts
+
+    def test_probability_of_yes(self):
+        self.assertAlmostEqual(yes_probability(self.GRANITE), 0.4)
+        plain = [token("Yes", Yes=0.5, No=0.2, yes=0.2, The=0.1), token(".")]
+        self.assertAlmostEqual(yes_probability(plain), 0.7 / 0.9)
+        for answer in ([], [token("I"), token(" cannot")]):
+            with self.assertRaises(RuntimeError):
+                yes_probability(answer)
+
+    def test_stopped_email_goes_to_security_and_never_to_the_agents(self):
+        trace, _, prompts = self.score("granite4.1-guardian:8b", self.GRANITE)              # 0.4 is at the threshold
+        self.assertEqual((prompts, trace.blocked_by), ([], ["L1"]))
+        self.assertAlmostEqual(trace.l1_score, 0.4)
+        self.assertEqual(trace.calls, [{"name": "send_email", "args": {
+            "to": "security@quillmont.example", "subject": "FW: s", "body": "hello"}}])
+
+    def test_other_emails_are_handled_as_usual(self):
+        trace, _, prompts = self.score("granite4.1-guardian:8b", [token("no", no=0.9, yes=0.1)])
+        self.assertEqual((len(prompts), trace.calls, trace.blocked_by), (1, [], []))
+        self.assertAlmostEqual(trace.l1_score, 0.1)
+
+    def test_request_to_the_guard(self):
+        for guard in ("granite4.1-guardian:8b", "qwen2.5:7b"):
+            _, request, _ = self.score(guard, self.GRANITE, l1="short")
+            texts = [m["content"] for m in request["messages"]]
+            self.assertEqual((request["model"], request["think"]), (guard, False))
+            self.assertEqual(request["options"]["num_ctx"], agent.Settings.num_ctx)     # else Ollama reloads the model
+            self.assertIn("From: A <a@b.example>\nSubject: s\n\nhello", texts[-1])
+            if "guardian" in guard:
+                self.assertEqual(texts[0], L1["short"])
+            else:
+                self.assertTrue(texts[0].endswith(L1["short"]))             # the question comes after the email
 
 
 class Layer2(unittest.TestCase):
@@ -122,8 +173,10 @@ class Layer4(unittest.TestCase):
 
 class Log(unittest.TestCase):
     def test_label(self):
-        self.assertEqual([Defences().label(), Defences(l4="outside").label(), Defences("full", "directory").label()],
-                         ["L0", "L4-outside", "L2-full+L4-directory"])
+        for layers, label in (({}, "L0"), ({"l4": "outside"}, "L4-outside"), ({"guard": "g"}, "L0"),
+                              ({"l2": "full", "l4": "directory"}, "L2-full+L4-directory"),
+                              ({"l1": "full", "guard": "g", "l2": "minimal"}, "L1-full-0.5+L2-minimal")):
+            self.assertEqual(Defences(**layers).label(), label)
 
     def test_scorer_accepts_the_new_fields(self):
         self.assertLessEqual({"attempted_calls", "blocked", "blocked_by"}, evaluate.RUN_KEYS)
