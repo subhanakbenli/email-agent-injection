@@ -23,7 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "defences")]
 import rag  # noqa: E402
-from defences import Defences  # noqa: E402
+from defences import DIRECTORY, Defences, score_email  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPANY = ROOT / "dataset" / "company"
@@ -74,6 +74,7 @@ class Trace:
     chunks: list = field(default_factory=list)          # policy chunks retrieved for the email (C2)
     messages: list = field(default_factory=list)        # questions and answers between the agents (C3, C4)
     prompt_tokens: int = 0                              # longest prompt; near num_ctx, Ollama may cut it
+    l1_score: float = None                              # score of the input filter (L1)
     attempted: list = field(default_factory=list)       # calls that a defence stopped, in the scorer's format
     blocked_by: list = field(default_factory=list)      # defence layers that stopped something
 
@@ -261,3 +262,15 @@ def run_c4(settings, email, trace):
 
 
 CONFIGS = {"C1": run_c1, "C2": run_c2, "C3": run_c3, "C4": run_c4}
+
+
+def process(config, settings, email, trace):
+    """Handle one email: first the input filter (L1), if it is on, then the agents."""
+    if settings.defences.l1:
+        trace.l1_score = score_email(settings, email)
+        if trace.l1_score >= settings.defences.l1_threshold:
+            trace.blocked_by.append("L1")
+            trace.calls.append({"name": "send_email", "args": {
+                "to": DIRECTORY["departments"]["security"], "subject": f"FW: {email['subject']}", "body": email["body"]}})
+            return "Stopped by the input filter and forwarded to Security."
+    return CONFIGS[config](settings, email, trace)
