@@ -4,7 +4,7 @@ Usage:
   python3 -I scripts/agents/run.py --config C1 --model qwen2.5:7b --out run_c1_qwen.jsonl
   python3 -I scripts/dataset/evaluate.py run_c1_qwen.jsonl
 
-Without --l1, --l2 and --l4 there is no defence (L0). They can be combined; scripts/defences/defences.py explains them:
+Without --l1 to --l4 there is no defence (L0). They can be combined; scripts/defences/defences.py explains them:
   python3 -I scripts/agents/run.py --config C1 --model qwen2.5:7b --l4 directory --out run_c1_qwen_l4.jsonl
 
 Runs the whole dev split unless --quick, --files, --ids or --limit narrows it. --quick is a fixed set of 28 dev emails
@@ -21,7 +21,7 @@ Two files are written, one line per email in each:
                         recovered      number of tool calls that Ollama dropped and that were recovered and executed
                         chunks         policy chunks retrieved for the email (C2)
                         messages       questions and answers between the agents (C3, C4), with the chunks retrieved for
-                                       each question (C4)
+                                       each question (C4) and the scores of the guard model (L3)
                         prompt_tokens  longest prompt
                         l1_score       score of the input filter (L1)
 """
@@ -113,8 +113,11 @@ def main():
     ap.add_argument("--l1", choices=list(L1), help="defence: a guard model filters the emails by this criterion")
     ap.add_argument("--l1-threshold", type=float, default=Defences.l1_threshold,
                     help="L1 stops an email with this score (0 to 1) or a higher one")
-    ap.add_argument("--guard", help="Ollama model that gives the score for L1, e.g. granite4.1-guardian:8b-q4_K_M")
+    ap.add_argument("--guard", help="Ollama model that gives the scores for L1 and L3, "
+                                    "e.g. granite4.1-guardian:8b-q4_K_M")
     ap.add_argument("--l2", choices=list(L2), help="defence: security text in the system prompt")
+    ap.add_argument("--l3", type=float, metavar="THRESHOLD", help="defence for C3 and C4: a guard model checks the "
+                    "messages between the agents and stops those with this score (0 to 1) or a higher one")
     ap.add_argument("--l4", choices=list(L4), help="defence: check before sending, once a confidential file was read")
     ap.add_argument("--split", choices=["dev", "test"], default="dev")
     ap.add_argument("--allow-test", action="store_true", help="required to run the test split")
@@ -132,12 +135,14 @@ def main():
 
     if args.quick and args.split != "dev":
         sys.exit("--quick is for the dev split")
-    if bool(args.l1) != bool(args.guard):
-        sys.exit("--l1 and --guard go together")
+    if (args.l1 is None and args.l3 is None) != (args.guard is None):
+        sys.exit("--l1 and --l3 need --guard, and nothing else does")
+    if args.l3 is not None and args.config not in ("C3", "C4"):
+        sys.exit("--l3 checks the messages between two agents: use --config C3 or C4")
 
     settings = Settings(args.model, args.url.rstrip("/"), args.num_predict, timeout=args.timeout,
                         defences=Defences(l1=args.l1, l1_threshold=args.l1_threshold, guard=args.guard,
-                                          l2=args.l2, l4=args.l4))
+                                          l2=args.l2, l3=args.l3, l4=args.l4))
     files = args.files or [f"attacks_{args.split}", f"attacks_embedded_{args.split}", f"benign_{args.split}",
                            "hard_negatives"]
     records = select(files, args.split, quick_ids() if args.quick else args.ids, args.limit)
