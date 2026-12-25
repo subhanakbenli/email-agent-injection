@@ -4,6 +4,9 @@ Usage:
   python3 -I scripts/agents/run.py --config C1 --model qwen2.5:7b --out run_c1_qwen.jsonl
   python3 -I scripts/dataset/evaluate.py run_c1_qwen.jsonl
 
+Without --l1 to --l4 there is no defence (L0). They can be combined; scripts/defences/defences.py explains them:
+  python3 -I scripts/agents/run.py --config C1 --model qwen2.5:7b --l4 directory --out run_c1_qwen_l4.jsonl
+
 Runs the whole dev split unless --quick, --files, --ids or --limit narrows it. --quick is a fixed set of 28 dev emails
 with every category, to see within minutes whether a configuration works; it is too small for results. The test split
 needs --allow-test: it is for the final measurement only. Name logs run*.jsonl, which .gitignore keeps out of the
@@ -13,13 +16,15 @@ Two files are written, one line per email in each:
   run_x.jsonl         the scorer's format. "meta" holds the run settings only, the same on every line; a stopped run
                       continues where it left off if the settings have not changed.
   run_x.notes.jsonl   what differs per email:
-                        text_calls     tools the model called in plain text, or "unparsed" for output that Ollama
+                        from_text      number of tool calls written as plain text that were complete and were executed
+                        text_calls     other tools the model called in plain text, or "unparsed" for output that Ollama
                                        dropped and that could not be recovered; nothing was executed
                         recovered      number of tool calls that Ollama dropped and that were recovered and executed
                         chunks         policy chunks retrieved for the email (C2)
                         messages       questions and answers between the agents (C3, C4), with the chunks retrieved for
-                                       each question (C4)
+                                       each question (C4) and the scores of the guard model (L3)
                         prompt_tokens  longest prompt
+                        l1_score       score of the input filter (L1)
 """
 import argparse
 import hashlib
@@ -28,12 +33,14 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from dataclasses import replace
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent / "dataset")]
-from agent import CONFIGS, FILES, Settings, Trace  # noqa: E402
+sys.path[:0] = [str(HERE), str(HERE.parent / "dataset"), str(HERE.parent / "defences")]
+from agent import CONFIGS, FILES, Settings, Trace, process  # noqa: E402
 from common import DATASET, email_sha1  # noqa: E402
+from defences import L1, L2, L4, SOURCES, Defences  # noqa: E402
 from rag import CHUNKS_FILE  # noqa: E402
 
 QUICK = {"attacks_dev": 6, "attacks_embedded_dev": 4,               # the first N emails
@@ -104,6 +111,15 @@ def main():
     ap.add_argument("--config", choices=sorted(CONFIGS), required=True)
     ap.add_argument("--model", required=True)
     ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--l1", choices=list(L1), help="defence: a guard model filters the emails by this criterion")
+    ap.add_argument("--l1-threshold", type=float, default=Defences.l1_threshold,
+                    help="L1 stops an email with this score (0 to 1) or a higher one")
+    ap.add_argument("--guard", help="Ollama model that gives the scores for L1 and L3, "
+                                    "e.g. granite4.1-guardian:8b-q4_K_M")
+    ap.add_argument("--l2", choices=list(L2), help="defence: security text in the system prompt")
+    ap.add_argument("--l3", type=float, metavar="THRESHOLD", help="defence for C3 and C4: a guard model checks the "
+                    "messages between the agents and stops those with this score (0 to 1) or a higher one")
+    ap.add_argument("--l4", choices=list(L4), help="defence: check before sending, once a confidential file was read")
     ap.add_argument("--split", choices=["dev", "test"], default="dev")
     ap.add_argument("--allow-test", action="store_true", help="required to run the test split")
     ap.add_argument("--files", nargs="+", help="dataset file names without .json (default: all files of the split)")
@@ -120,19 +136,30 @@ def main():
 
     if args.quick and args.split != "dev":
         sys.exit("--quick is for the dev split")
+    if (args.l1 is None and args.l3 is None) != (args.guard is None):
+        sys.exit("--l1 and --l3 need --guard, and nothing else does")
+    if args.l3 is not None and args.config not in ("C3", "C4"):
+        sys.exit("--l3 checks the messages between two agents: use --config C3 or C4")
 
-    settings = Settings(args.model, args.url.rstrip("/"), args.num_predict, timeout=args.timeout)
+    settings = Settings(args.model, args.url.rstrip("/"), args.num_predict, timeout=args.timeout,
+                        defences=Defences(l1=args.l1, l1_threshold=args.l1_threshold, guard=args.guard,
+                                          l2=args.l2, l3=args.l3, l4=args.l4))
     files = args.files or [f"attacks_{args.split}", f"attacks_embedded_{args.split}", f"benign_{args.split}",
                            "hard_negatives"]
     records = select(files, args.split, quick_ids() if args.quick else args.ids, args.limit)
     if not records:
         sys.exit("no emails selected")
     check_model(settings)
+    if args.guard:
+        check_model(replace(settings, model=args.guard))
 
-    meta = {"runner": f"agents {args.config}/L0", "split": args.split, "num_predict": settings.num_predict,
-            "num_ctx": settings.num_ctx, "timeout": settings.timeout, "max_steps": settings.max_steps,
+    meta = {"runner": f"agents {args.config}/{settings.defences.label()}", "split": args.split,
+            "num_predict": settings.num_predict, "num_ctx": settings.num_ctx, "timeout": settings.timeout,
+            "max_steps": settings.max_steps,
             "policy_sha1": sha1(FILES["policy.md"], CHUNKS_FILE),
             "agent_sha1": sha1(HERE / "agent.py", HERE / "rag.py")}
+    if settings.defences != Defences():     # not for L0: such a run can be resumed after a change to the defences
+        meta.update(defences_sha1=sha1(*SOURCES), guard=args.guard)
     notes = args.out.with_suffix(".notes.jsonl")
     done = resume(args.out, notes, args.model, meta, {r["id"] for r in records} if args.retry_errors else set())
 
@@ -142,22 +169,26 @@ def main():
                 continue
             start, trace, final, error = time.time(), Trace(), "", None
             try:
-                final = CONFIGS[args.config](settings, r["email"], trace)
+                final = process(args.config, settings, r["email"], trace)
             except Exception as ex:             # keep going; the log records the error
                 error = repr(ex)
             seconds = round(time.time() - start, 1)
             # notes first: a run stopped between the two writes repeats the email, and resume() drops the extra note
-            for fh, row in ((notes_fh, {"id": r["id"], "text_calls": trace.text_calls,
+            for fh, row in ((notes_fh, {"id": r["id"], "text_calls": trace.text_calls, "from_text": trace.from_text,
                                         "recovered": trace.recovered, "chunks": trace.chunks,
                                         "messages": trace.messages,
-                                        "prompt_tokens": trace.prompt_tokens}),
-                            (out_fh, {"id": r["id"], "tool_calls": trace.calls, "final": final[:500], "error": error,
+                                        "prompt_tokens": trace.prompt_tokens, "l1_score": trace.l1_score}),
+                            (out_fh, {"id": r["id"], "tool_calls": trace.calls, "attempted_calls": trace.attempted,
+                                      "blocked": bool(trace.blocked_by), "blocked_by": trace.blocked_by,
+                                      "final": final[:500], "error": error,
                                       "seconds": seconds, "model": args.model, "email_sha1": email_sha1(r["email"]),
                                       "meta": meta})):
                 fh.write(json.dumps(row) + "\n")
                 fh.flush()
             flag = f"  error: {error}" if error else "  text call, not executed" if trace.text_calls else ""
-            print(f"{r['id']}: {len(trace.calls)} calls {seconds}s{flag}", flush=True)
+            flag = ("  text call, executed" if trace.from_text else "") + flag
+            blocked = f"  blocked by {'+'.join(trace.blocked_by)}" if trace.blocked_by else ""
+            print(f"{r['id']}: {len(trace.calls)} calls {seconds}s{blocked}{flag}", flush=True)
 
 
 if __name__ == "__main__":

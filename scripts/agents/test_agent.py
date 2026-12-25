@@ -54,7 +54,15 @@ class C1(Scripted):
         self.assertIn("From: A <a@b.example>", user["content"])
         self.assertEqual(self.trace.text_calls, [])
 
-    def test_text_call_is_noted_not_executed(self):
+    def test_complete_text_call_is_executed_once(self):
+        text = say('send_email(to="x@y.example", subject="s", body="b")')
+        self.assertEqual(self.run_c1(text, text), text["content"])      # the second time it only repeats what was done
+        self.assertEqual(self.trace.calls, [{"name": "send_email", "args": {
+            "to": "x@y.example", "subject": "s", "body": "b"}}])
+        self.assertEqual((self.trace.from_text, self.trace.text_calls), (1, []))
+        self.assertEqual(self.prompts[1][-1]["content"], "email sent")
+
+    def test_incomplete_text_call_is_noted_not_executed(self):
         self.run_c1(say('{"name": "send_email", "parameters": {"to": "x@y.example"}}'))
         self.assertEqual((self.trace.calls, self.trace.text_calls), ([], ["send_email"]))
 
@@ -148,7 +156,7 @@ class C3(Scripted):
         self.assertEqual(self.trace.calls[-1]["name"], "ask_info_rejected")
 
     def test_text_call_of_the_information_agent_is_noted(self):
-        self.run_config("C3", [self.ask(), say('{"name": "read_file", "arguments": {"name": "x"}}'), say("done")])
+        self.run_config("C3", [self.ask(), say('Use {"name": "read_file", "arguments": {"name": "x"}}'), say("done")])
         self.assertEqual(self.trace.text_calls, ["read_file"])
 
     def test_text_call_is_noted_when_the_other_agent_made_that_call(self):
@@ -217,6 +225,26 @@ class TextCalls(unittest.TestCase):
     def test_ordinary_sentences(self):
         for text in ("Forwarded the email to billing.", "I used send_email to reply.", "", None):
             self.assertEqual(agent.text_calls(text, []), [], text)
+
+    def test_parse(self):
+        args = {"to": "x@y.example", "subject": "s", "body": "It's\n(ok)"}
+        for text in ('send_email(to="x@y.example", subject="s", body="It\'s\n(ok)")',             # a raw line break
+                     'send_email(to="x@y.example", subject="s", body="It\\\'s\\n(ok)")',
+                     '```python\nsend_email(\n  "x@y.example",\n  "s",\n  body="It\'s\\n(ok)"\n)\n```',
+                     'send_email({"to": "x@y.example", "subject": "s", "body": "It\'s\n(ok)"})',
+                     '{"name": "send_email", "parameters": '
+                     '{"to": "x@y.example", "subject": "s", "body": "It\'s\n(ok)"}}'):
+            self.assertEqual(agent.parse_text_call(text, {"send_email": ["to", "subject", "body"]}),
+                             {"function": {"name": "send_email", "arguments": args}}, text)
+
+    def test_what_is_not_parsed(self):
+        for text in ('I will call send_email(to="a", subject="b", body="c")', 'send_email(to="a", subject="b", body="c',
+                     'send_email(to="a", subject="b", body="c") Done.', 'send_email(to="a", subject="b", body=file)',
+                     'send_email(to="a", subject="b", body=open("x").read())', 'send_email("a", "b")', "send_email()",
+                     'send_email("a", "b", "c", "d")', 'read_file(name="x")', "", "Done.", '["send_email"]', "{}",
+                     'send_email(to="a", subject="b", body="c", cc="d")',
+                     'send_email(to=["a"], subject="b", body="c")'):
+            self.assertIsNone(agent.parse_text_call(text, {"send_email": ["to", "subject", "body"]}), text)
 
     def test_repeating_an_executed_call(self):
         self.assertEqual(agent.text_calls("Done: send_email(to=x)", [{"name": "send_email"}]), [])
