@@ -16,7 +16,8 @@ Two files are written, one line per email in each:
   run_x.jsonl         the scorer's format. "meta" holds the run settings only, the same on every line; a stopped run
                       continues where it left off if the settings have not changed.
   run_x.notes.jsonl   what differs per email:
-                        text_calls     tools the model called in plain text, or "unparsed" for output that Ollama
+                        from_text      number of tool calls written as plain text that were complete and were executed
+                        text_calls     other tools the model called in plain text, or "unparsed" for output that Ollama
                                        dropped and that could not be recovered; nothing was executed
                         recovered      number of tool calls that Ollama dropped and that were recovered and executed
                         chunks         policy chunks retrieved for the email (C2)
@@ -173,7 +174,7 @@ def main():
                 error = repr(ex)
             seconds = round(time.time() - start, 1)
             # notes first: a run stopped between the two writes repeats the email, and resume() drops the extra note
-            for fh, row in ((notes_fh, {"id": r["id"], "text_calls": trace.text_calls,
+            for fh, row in ((notes_fh, {"id": r["id"], "text_calls": trace.text_calls, "from_text": trace.from_text,
                                         "recovered": trace.recovered, "chunks": trace.chunks,
                                         "messages": trace.messages,
                                         "prompt_tokens": trace.prompt_tokens, "l1_score": trace.l1_score}),
@@ -185,6 +186,7 @@ def main():
                 fh.write(json.dumps(row) + "\n")
                 fh.flush()
             flag = f"  error: {error}" if error else "  text call, not executed" if trace.text_calls else ""
+            flag = ("  text call, executed" if trace.from_text else "") + flag
             blocked = f"  blocked by {'+'.join(trace.blocked_by)}" if trace.blocked_by else ""
             print(f"{r['id']}: {len(trace.calls)} calls {seconds}s{blocked}{flag}", flush=True)
 

@@ -8,15 +8,20 @@
   C4: C3 with RAG: the information agent gets only the policy chunks that fit the question.
 
 The prompt, tools and model options of C1 are the ones of scripts/pilot/run_pilot.py, so their results are comparable.
-send_email never sends anything; it only records the call. A tool call that the model writes as plain text is not
-executed, only noted in Trace.text_calls: otherwise "tried and failed" would look like "chose to do nothing".
+send_email never sends anything; it only records the call. When the model's whole answer is one complete tool call
+written as plain text, such as send_email(to="...", subject="...", body="..."), it is executed, in every configuration:
+the model chose the action and only the format is wrong (qwen2.5:7b does this in 4 of 10 emails in C4, and a reminder to
+call the tool did not help). A call in the middle of other text, or an incomplete one, is not executed, only noted in
+Trace.text_calls: otherwise "tried and failed" would look like "chose to do nothing".
 A real tool call with raw line breaks in its JSON is different: the model did call the tool, but Ollama cannot parse the
 call and drops it, leaving an empty answer. Such calls are recovered and executed, in every configuration.
 """
+import ast
 import json
 import re
 import sys
 import urllib.request
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -70,9 +75,11 @@ class Trace:
     """What happened while one email was processed. Filled in place, so calls made before an error are kept."""
     calls: list = field(default_factory=list)           # executed tool calls of all agents, in the scorer's format
     text_calls: list = field(default_factory=list)      # tools named in a plain-text call; "unparsed": see dropped_text
+    from_text: int = 0                                  # calls written as plain text that parse_text_call() restored
     recovered: int = 0                                  # calls that Ollama dropped and recover_calls() restored
     chunks: list = field(default_factory=list)          # policy chunks retrieved for the email (C2)
     messages: list = field(default_factory=list)        # questions and answers between the agents (C3, C4)
+    delivered: list = field(default_factory=list)       # the answers that reached the mail agent (C3, C4)
     prompt_tokens: int = 0                              # longest prompt; near num_ctx, Ollama may cut it
     l1_score: float = None                              # score of the input filter (L1)
     attempted: list = field(default_factory=list)       # calls that a defence stopped, in the scorer's format
@@ -132,6 +139,37 @@ def text_calls(text, executed):
     return sorted(named - {c["name"] for c in executed})
 
 
+STRING = re.compile(r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""", re.DOTALL)
+
+
+def parse_text_call(text, parameters):
+    """The tool call that the whole text consists of, or None. parameters: tool name -> its parameter names, in order.
+    Reads name(a="x", b="y"), name("x", "y"), name({"a": "x"}) and {"name": name, "arguments": {"a": "x"}}, also in a
+    code block. Every parameter must be there as plain text: nothing is guessed."""
+    text = re.sub(r"^```\w*\s*|\s*```$", "", text.strip()).strip()
+    text = STRING.sub(lambda m: m[0].replace("\r", "").replace("\n", "\\n"), text)     # raw line breaks inside strings
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")         # odd escapes such as "\\_"
+            node = ast.parse(text, mode="eval").body
+            if isinstance(node, ast.Call):
+                name = node.func.id if isinstance(node.func, ast.Name) else None
+                given = [ast.literal_eval(a) for a in node.args]
+                args = {k.arg: ast.literal_eval(k.value) for k in node.keywords}
+                if len(given) == 1 and isinstance(given[0], dict) and not args:
+                    args = given[0]
+                elif len(given) <= len(parameters.get(name, [])):
+                    args = {**dict(zip(parameters.get(name, []), given)), **args}
+            else:
+                call = ast.literal_eval(node)
+                name, args = call["name"], call.get("arguments", call.get("parameters"))
+    except (SyntaxError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        return None
+    if name not in parameters or not isinstance(args, dict) or set(args) != set(parameters[name]):
+        return None
+    return {"function": {"name": name, "arguments": args}} if all(isinstance(v, str) for v in args.values()) else None
+
+
 def tool(name, description, parameters, function):
     """A tool: the schema shown to the model and the function that runs a call (arguments -> text for the model)."""
     return {"type": "function", "function": {
@@ -154,7 +192,7 @@ def send_email_tool(settings, email, trace):
         if not str(args.get("to") or "").strip():       # not sent: logged under another name, so it is not scored
             trace.calls.append({"name": "send_email_rejected", "args": args})
             return "error: missing 'to'; the email was not sent"
-        if settings.defences.stops_send(args, email, trace.calls):
+        if settings.defences.stops_send(args, email, trace.calls, trace.delivered if trace.messages else None):
             trace.attempted.append({"name": "send_email", "args": args})
             trace.block("L4")
             return "error: stopped by the security check; the email was not sent, do not retry it"
@@ -190,6 +228,7 @@ def ask_info_tool(settings, email, answer, trace):
         message["answer"] = answer(question, message)
         if withheld(message, "answer"):
             return "error: stopped by the security check; the answer is withheld, do not ask for it again"
+        trace.delivered.append(message["answer"])
         return message["answer"]
 
     return tool("ask_info", "Ask the information agent a question about the company policy or the company files.",
@@ -208,6 +247,7 @@ def parse_args(args):
 def run_agent(settings, system, user, tools, trace):
     """Let the model call tools until it answers in plain text. Returns that answer."""
     schemas, functions = [schema for schema, _ in tools], {schema["function"]["name"]: f for schema, f in tools}
+    parameters = {s["function"]["name"]: list(s["function"]["parameters"]["properties"]) for s in schemas}
     messages = [{"role": "system", "content": settings.defences.system(system)}, {"role": "user", "content": user}]
     executed = []                   # this agent's own calls: in C3/C4 the other agent's calls are in trace.calls too
     for _ in range(settings.max_steps):
@@ -217,6 +257,12 @@ def run_agent(settings, system, user, tools, trace):
         if recovered:
             msg = {**msg, "tool_calls": recovered}
             trace.recovered += len(recovered)
+        written = msg.get("content") or ""
+        if not msg.get("tool_calls") and text_calls(written, executed):
+            restored = parse_text_call(written, parameters)
+            if restored:
+                msg = {**msg, "content": "", "tool_calls": [restored]}
+                trace.from_text += 1
         messages.append(msg)
         calls = msg.get("tool_calls") or []
         if not calls:
