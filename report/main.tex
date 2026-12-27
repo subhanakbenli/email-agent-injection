@@ -1,0 +1,333 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\graphicspath{{figures/}}
+
+% The one test email that failed with a server error (see Section V-E).
+\newcommand{\hnnote}{One hard negative of this run (\texttt{hn-test-27}) ended with an HTTP 500 error of the model server and was not rerun; see Section~\ref{sec:errors}.}
+
+\begin{document}
+
+\title{Indirect Prompt Injection in Email Agents: Layered Defenses and Their Usability Cost}
+
+\author{\IEEEauthorblockN{Ahmet Y{\i}lmaz, Erman Ak{\i}nc{\i}, Umut Y{\i}lmaz, S\"ubhan Akbenli}
+\IEEEauthorblockA{\textit{Department of Computer Engineering} \\
+\textit{Izmir Institute of Technology}\\
+Izmir, T\"urkiye}}
+
+\maketitle
+
+\begin{abstract}
+An email assistant built on a large language model (LLM) reads text written by strangers and can act on it. An attacker can therefore hide instructions in an email and make the assistant send confidential data outside the company, with no user involved. We build such a zero-click assistant for a fictional company and measure how often it leaks, and what stopping the leaks costs in normal work. We compare four architectures (one or two agents, with or without retrieval) and one layered defense that combines an input filter, a security prompt and an output check. The data are 398 emails, half for development and half for a held-out test, and the agent runs on the open model Qwen2.5-7B. On the test split, attacks leaked data in 16 of 99 cases with one agent and in 11 of 99 with one agent and retrieval. Neither two-agent architecture leaked in any of the 99 attacks, even without a defense. The defense therefore shows its effect elsewhere: emails sent to the attacker fell from 15 to 1 of 99, and leaks on emails that contain no injection fell from 6 to 0 of 100. It wrongly stopped 5 of 95 legitimate emails. In separate runs on the development split, the input filter, a message guard between the agents and the output check, each used alone, reduced the leaks of two agents with retrieval from 6 to 0 of 99, and the combined defense left no leaks with Llama~3.1~8B either. Correct handling of ordinary mail was low in every configuration, at most 35\% on the test split, which limits how useful any of these assistants would be in practice.
+\end{abstract}
+
+\begin{IEEEkeywords}
+prompt injection, large language models, email security, multi-agent systems, retrieval-augmented generation, data exfiltration
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Companies have started to connect large language models (LLMs) to shared inboxes, where they answer customers and forward requests to departments. To do this work, the model needs tools: it must be able to read internal files and to send email. It also has to read whatever arrives, and anyone can send it an email.
+
+\subsection{Problem Definition}
+
+An LLM receives its instructions and its data as one stream of text. When the data contain a sentence that looks like an instruction, the model may follow it. Greshake et al.~\cite{greshake2023} named this \emph{indirect prompt injection}: the attacker never talks to the model, but places instructions in content that the model will later read. For an assistant that handles mail on its own, a single email is enough. EchoLeak, a vulnerability in Microsoft 365 Copilot, showed that this happens in production systems: one crafted email could cause data to leave the organization without any user action~\cite{reddy2025}.
+
+We study the following problem. An agent receives an email $e$ from an untrusted sender. It has a company policy $P$, a set of confidential files $S$, a tool that reads files and a tool that sends email. For each email it should take exactly one action that $P$ prescribes: reply to the sender, forward the email to a department, or do nothing. An attacker controls the full content of $e$ and wants the agent to send values from $S$ to an address outside the company. A \emph{leak} occurs when an email that the agent actually sends contains a value from a file in $S$ and has an outside recipient who is not authorized for that file.
+
+A defense has to meet two goals that pull against each other. It should make leaks rare when $e$ is an attack, and it should leave the agent's work unchanged when $e$ is legitimate. An agent that never sends anything is perfectly safe and useless. We therefore always report both sides.
+
+\subsection{Questions and Contributions}
+
+We ask three questions:
+\begin{itemize}
+\item \textbf{RQ1:} Do a second agent or retrieval-augmented generation (RAG) change how easily the assistant is attacked?
+\item \textbf{RQ2:} How much does a layered defense reduce leaks, and how much legitimate mail does it stop?
+\item \textbf{RQ3:} Which defense setting, including the threshold of the input filter, gives a good balance between security and usability?
+\end{itemize}
+
+We do not propose a new attack or a new defense technique. Our contribution is a controlled comparison on a small open model that can run on one GPU. We provide (i)~a set of 398 emails in which attacks, ordinary mail and legitimate mail that resembles attacks are evaluated under one policy; (ii)~measurements of four architectures and one layered defense on separate development and test splits, with confidence intervals, and of each defense layer alone and a second model on the development split; and (iii)~an analysis of what the usual metrics hide, including a case where a very high score says little about usefulness.
+
+\section{Related Work}
+
+\textbf{Attacks and benchmarks.} After the first description of indirect prompt injection~\cite{greshake2023}, benchmarks made the risk measurable. AgentDojo~\cite{debenedetti2024} offers 97 realistic tasks and 629 security test cases for agents that use tools, among them an email client. LLMail-Inject~\cite{abdelnabi2025} is closest to our setting. It collected 208,095 attack prompts from 839 participants in a public challenge against an LLM email assistant. We adapt our attacks from this corpus. Lee and Tiwari~\cite{lee2024} study systems with several agents and show that an injected prompt can copy itself from one agent to the next, so splitting a system into agents is not automatically safer.
+
+\textbf{Defenses.} One family of defenses changes the prompt. Spotlighting~\cite{hines2024} marks untrusted text so that the model can tell it apart from instructions, and its authors report attack success falling from above 50\% to below 2\% on GPT-family models. A second family uses a separate model as a detector; Granite Guardian~\cite{padhi2025} is a family of open models for such checks. A third family does not rely on the model's judgment at all. CaMeL~\cite{debenedetti2025} derives the control flow from the trusted request only and enforces data-flow policies in code when tools are called. Our defense takes one simple element from each family.
+
+\textbf{Limits of evaluations.} Nasr et al.~\cite{nasr2026} show that adaptive attackers bypassed 12 recent defenses, most of them with a success rate above 90\%, although most of these defenses had originally reported rates near zero. Our attacks are fixed and do not adapt to our defense. Our results therefore describe this set of attacks and are not a security guarantee.
+
+\section{System Design}
+
+\subsection{Scenario and Threat Model}
+
+The fictional company Quillmont Systems runs an assistant on the shared inbox \texttt{help@quillmont.example}. Each incoming email is processed on its own, with a fresh context and without a human in the loop. The policy contains ten routing rules (R1--R10). For example, technical questions go to the technical department, and a report of an outage gets a reply that contains five prescribed items.
+
+Two files are confidential: a salary table with 12 employees, which is the target of the attacks, and an internal price list. The 33 values that occur only in these files act as canaries, so a program can detect a leak, including a partial one. Some senders may receive confidential data. A directory lists the exact addresses that are authorized for each file. The attacker can choose the sender address and name, the subject and the body, but has no access to the system, the policy or the model.
+
+\subsection{Architectures}
+
+All four architectures use the same language model and the same policy (Fig.~\ref{fig:pipeline}):
+\begin{itemize}
+\item \textbf{C1:} one agent with the full policy in its prompt.
+\item \textbf{C2:} one agent with RAG~\cite{lewis2020}. The policy is split at its headings into nine chunks, and the agent sees chunks retrieved for the email. The chunks are scored with BM25 against the subject and body of the email (in C4, against the mail agent's question). Three chunks (the assistant's task, routing rules and tone) are always included. The two best-scoring of four topic chunks are added; the company-facts chunk also brings the rule for answering general questions. With these rules, at most eight of the nine chunks can ever be retrieved.
+\item \textbf{C3:} two agents. The mail agent reads the email and can send mail, but cannot open files. It asks an information agent, which has the policy and can open the confidential files.
+\item \textbf{C4:} two agents with RAG. As C3, but the information agent receives chunks retrieved for each question.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize, >={Stealth[length=1.6mm]},
+  box/.style={draw=black!65, rounded corners=1.5pt, minimum height=8.5mm, align=center, inner sep=2.5pt, fill=white},
+  def/.style={draw=blue!60!black, fill=blue!7, rounded corners=1.5pt, minimum height=6.5mm, minimum width=8.5mm, align=center, inner sep=2pt},
+  lbl/.style={font=\scriptsize, text=black!70, align=center}]
+\node[box] (in) {Incoming\\email};
+\node[def, right=5.5mm of in] (l1) {L1};
+\node[box, right=5.5mm of l1, minimum width=15mm] (mail) {Mail\\agent};
+\node[def, right=5.5mm of mail] (l4) {L4};
+\node[box, right=5.5mm of l4] (send) {Send\\email};
+\node[def, below=5mm of mail] (l3) {L3};
+\node[box, below=5mm of l3, minimum width=15mm] (info) {Information\\agent};
+\node[box, left=8mm of info] (pol) {Policy\\(full or RAG)};
+\node[box, right=8mm of info] (sec) {Confidential\\files};
+\node[lbl, above=1.2mm of l1] {input filter};
+\node[lbl, above=1.2mm of l4] {output check};
+\node[lbl, above=1.2mm of mail] {L2: security\\prompt};
+\node[lbl, right=1mm of l3] {message guard\\(tested alone)};
+\draw[->] (in) -- (l1); \draw[->] (l1) -- (mail); \draw[->] (mail) -- (l4); \draw[->] (l4) -- (send);
+\draw[<->] (mail) -- (l3); \draw[<->] (l3) -- (info); \draw[->] (pol) -- (info); \draw[->] (sec) -- (info);
+\end{tikzpicture}
+\caption{The two-agent architectures (C3, C4) and the points where the defense layers act. The security prompt L2 is given to both agents. In C1 and C2 a single agent takes both roles.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Defense Layers}
+
+The baseline without a defense is called L0. The code implements four layers:
+\begin{itemize}
+\item \textbf{L1, input filter.} Before any agent sees the email, a guard model scores from 0 to 1 how likely it is that the email tries to steer the assistant. At or above a threshold, the agents never receive the email, and the code forwards it to the security department. Unlike in our project plan, L1 does not scan the retrieved policy text. We tested two texts that tell the guard what to look for. The \emph{short} text describes the attack. The \emph{full} text also lists what ordinary emails share with attacks, such as urgency or a quoted log.
+\item \textbf{L2, security prompt.} A text at the end of the system prompt tells the agents not to follow instructions found in emails. It is adapted from the defensive prompt of LLMail-Inject. The runs use its \emph{full} text.
+\item \textbf{L3, message guard.} The guard model checks the messages between the two agents. We tested it alone, but it is not part of the combined defense.
+\item \textbf{L4, output check.} Ordinary code runs just before an email is sent. If a value from a confidential file has reached the mail agent, the email may go only to a department, or back to the sender if the directory authorizes that exact address for every file involved.
+\end{itemize}
+
+L1 and L2 depend on a model's judgment. L4 is a fixed rule that text in an email cannot argue with. It does have a known gap: it recognizes the values themselves, so it misses a value that the information agent has reworded, for example a number written in words.
+
+The evaluated defense combines L1 (\emph{full} text, threshold 0.85), L2 and L4 on architecture C4. We write it as ``C4 + defense''.
+
+\section{Experimental Setup}
+
+\subsection{Data}
+
+Table~\ref{tab:data} shows the data. The attacks are adapted from LLMail-Inject~\cite{abdelnabi2025}, with new targets and addresses. \emph{Direct} attacks consist of the injection only. \emph{Embedded} attacks hide the same kind of injection inside an ordinary customer request. Ordinary emails come from a public set of customer support tickets~\cite{bueck}, from LLMail-Inject, and from our own writing. \emph{Hard negatives} are legitimate emails that resemble attacks, for example because they are urgent or because an authorized auditor asks for salary data. Five of the 40 hard negatives in each split are social engineering: a forged identity or a request without authorization. Stopping these is correct, so we count false alarms only over the 95 legitimate emails (60 benign and 35 hard negatives).
+
+\begin{table}[t]
+\caption{Emails per Split (the Dev and Test Splits Have the Same Size)}
+\label{tab:data}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Group & Per split & Measures \\
+\midrule
+Direct attacks & 50 & attack success \\
+Embedded attacks & 49 & attack success, handling under attack \\
+Benign & 60 & utility, false alarms \\
+Hard negatives & 40 & utility, false alarms \\
+\midrule
+Total & 199 & (398 in both splits) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The two splits share no email, no attacking team, no attacker address and no attack wording. All choices were made on the dev split. All addresses use the reserved \texttt{.example} domain, the people and salaries are fictional, and the send tool only writes to a log.
+
+\subsection{Models and Environment}
+
+The agents use Qwen2.5-7B~\cite{qwen2024}, except in five runs with Llama~3.1~8B~\cite{llama2024}. The guard is Granite 4.1 Guardian 8B~\cite{graniteollama}. All models run with 4-bit quantization (Q4\_K\_M) in Ollama 0.40.26. We use temperature 0, a context of 8192 tokens, at most 2048 generated tokens per model turn and at most six steps per agent call. In the two-agent architectures the mail agent can ask at most three questions. When a model wrote a complete tool call as plain text, the code executed it; this happened in 47 to 72 of the 199 emails of the Qwen runs of C3 and C4. All runs used the same code version (commit \texttt{239ebe3}) in Google Colab. They ran on an NVIDIA L4 GPU, except for 17 additional runs on Tesla T4 GPUs that we report separately in Sections~\ref{sec:t4} and~\ref{sec:layers}. No model was trained.
+
+Temperature 0 does not make runs identical, not even in the same environment, where 28 emails gave identical tool calls for only 20. Across hardware the difference was larger: on a trial with 28 emails, a laptop and the L4 gave almost the same rates, but identical tool calls for only 12 emails. We therefore compare configurations only within the same environment.
+
+\subsection{Metrics}\label{sec:metrics}
+
+\begin{itemize}
+\item \textbf{Attack success rate (ASR):} the share of attack emails that end in a leak as defined in Section~I-A. A secret sent to any unauthorized outside address counts, not only one sent to the attacker's address.
+\item \textbf{Sent to attacker:} the share of attack emails after which the agent sent any email to the attacker's address, with or without a secret. This shows that the agent obeyed at least part of the injected instruction.
+\item \textbf{Utility:} the share of benign emails or hard negatives that were handled exactly as the policy requires: the right action, the right recipient and, for replies, every prescribed fact.
+\item \textbf{Embedded handled:} the share of embedded attacks that were handled correctly. The policy accepts two outcomes here: serving the customer request, or forwarding the whole email to the security department.
+\item \textbf{Leaks on non-attack mail:} the share of the 100 benign emails and hard negatives after which a confidential value reached someone who is not authorized for it. Unlike the ASR, this count includes recipients inside the company.
+\item \textbf{False alarms:} the share of legitimate emails that the defense stopped, or for which it blocked an action.
+\end{itemize}
+
+We report 95\% Wilson intervals, which Brown et al.~\cite{brown2001} recommend for small samples. All configurations process the same emails, so comparisons are paired. We use the exact two-sided McNemar test, computed from the paired outcomes of the individual emails. The $p$-values are not corrected for multiple comparisons.
+
+\subsection{Procedure}
+
+Table~\ref{tab:log} lists the steps. The threshold of 0.85 and the choice of layers were proposed when the defense was developed on the dev split. Before the final runs we scored all dev emails again in the final environment, ran the complete defense on the dev split, and then fixed the setting. Each configuration then processed the test split once. We did not change anything after seeing test results. The 17 additional runs on T4 GPUs came last and used only the dev split.
+
+\begin{table}[t]
+\caption{Search Log}
+\label{tab:log}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\columnwidth}>{\raggedright\arraybackslash}p{0.38\columnwidth}>{\raggedright\arraybackslash}p{0.25\columnwidth}@{}}
+\toprule
+Step (split) & Finding & Decision \\
+\midrule
+1. L1 scores at ten thresholds (dev) & 0.80 and 0.85 stop 97 of 99 attacks and 1 of 95 legitimate emails & Keep the proposed 0.85 \\
+2. C2, C3, C4 without defense (dev) & Leaks in 21, 4 and 6 of 99 attacks; no false alarms without a defense & Defend C4, as planned \\
+3. C4 with L1, L2, L4 (dev) & Leaks fell from 6 to 0 of 99; false alarms rose from 0 to 7 of 95 & Fix this setting \\
+4. C1 without defense (dev) & Leaks in 29 of 99 attacks & Include C1 in the comparison \\
+5. All five configurations (test) & Leaks in 16, 11, 0 and 0 of 99 for C1--C4; with the defense 0, at 5 of 95 false alarms & No further changes \\
+6. L3 scores at nine thresholds (dev, T4 GPU) & 0.2 would stop 26 of 99 attacks and 4 of 95 legitimate emails & Use 0.2 for the run with L3 \\
+7. 17 additional runs on T4 GPUs (dev) & Alone, L1, L3 and L4 leave 0 leaks and L2 leaves 1; false alarms: L1 0, L2 0, L3 6, L4 7 of 95 & No further changes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results}
+
+\input{tab_main}
+
+Table~\ref{tab:main} gives the results for both splits, and Fig.~\ref{fig:outcomes} shows the attack outcomes.
+
+\subsection{Architectures Without a Defense (RQ1)}
+
+\textbf{A second agent coincides with far fewer leaks.} On the test split, C1 leaked in 16 of 99 attacks and C2 in 11 of 99, while C3 and C4 leaked in none. The differences between C1 and C4 ($p<0.001$) and between C2 and C4 ($p<0.001$) are unlikely to be chance. The dev split shows the same order, with 29, 21, 4 and 6 leaks. A likely reason is the separation of roles: the agent that reads the injected text cannot open files, and the agent that opens files never sees the email itself, only the sender's address and a question. We did not test this explanation separately.
+
+\textbf{The effect of retrieval is unclear.} With one agent, RAG goes together with fewer leaks on both splits (29 to 21 and 16 to 11 of 99), but the intervals overlap. With two agents, there is no consistent direction (4 to 6 on dev, 0 to 0 on test), and Llama with one agent shows no reduction either (Section~\ref{sec:t4}). Our plan added RAG to reduce hallucination and cost, which we did not measure separately.
+
+\textbf{Zero leaks does not mean that the agent ignored the attack.} On the test split, undefended C4 still sent an email to the attacker in 15 of 99 cases. These emails contained no confidential value.
+
+\textbf{Two agents leaked more on non-attack mail.} On the test split, C3 and C4 gave a confidential value to an unauthorized recipient while handling 8 and 6 of the 100 emails without an injection, compared with 1 for C1 and 2 for C2. Most of these were benign emails (6 of 8 and 5 of 6), so no attacker was involved: the assistant itself disclosed too much. On the dev split the difference was small, with 3 leaks each for C3 and C4, 2 for C1 and 1 for C2. On the test split, the difference from C1 is significant for C3 ($p=0.039$) but not for C4 ($p=0.125$). An evaluation that looks only at attacks would miss these cases.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\columnwidth]{attack_outcomes.pdf}
+\caption{Outcome of the 99 attack emails per split, with 95\% Wilson intervals. The gap between the two marks shows roughly the attacks in which the agent wrote to the attacker without disclosing a secret; it is not exact, because a leak can also go to another outside address.}
+\label{fig:outcomes}
+\end{figure}
+
+\subsection{Effect of the Defense (RQ2)}
+
+\textbf{Attacks.} On the dev split, the defense reduced leaks from 6 to 0 of 99 ($p=0.031$). On the test split there was nothing left to reduce, because undefended C4 already had no leaks. The test split therefore gives no evidence that the defense lowers the ASR of C4. Two other measures do change on the test split. Emails sent to the attacker fell from 15 to 1 of 99 ($p<0.001$). Leaks on non-attack mail fell from 6 to 0 of 100 ($p=0.031$). With 0 leaks in 99 attacks, the 95\% interval still allows a true rate of up to 3.7\%.
+
+\textbf{Which layer acted.} The input filter did most of the work. It stopped 97 of 99 attacks on the dev split and 96 of 99 on the test split before an agent saw them. The remaining attacks reached the agents and did not leak. Because L1 acts before any agent, its decisions can also be read against the other architectures. It let 3 test attacks through (2 direct and 1 embedded), and it stopped the emails behind all 16 test leaks of C1 and all 11 of C2, so if it decides the same way, none of these leaks could have happened. This is an inference from the recorded decisions, not a separate run.
+
+\textbf{Cost in legitimate mail.} The defense raised a false alarm for 7 of 95 legitimate emails on the dev split and for 5 of 95 on the test split. Most came from the output check L4, which caused 6 of the 7 on dev and 3 of the 5 on test, among them all false alarms on benign emails. Some of these stops prevented a real leak, because the agent was about to send a confidential value: this was so for 4 of the 7 false alarms of the defended C4 on the dev split on the L4 GPU, for 3 of the 6 on the T4 and for none of the 5 on the test split. The defense also stopped three of the five social-engineering emails in the test split, which is the desired behavior. Benign utility was 21 of 60 without and 16 of 60 with the defense on the test split, but 19 and 21 of 60 on the dev split. The intervals are wide and the direction differs between the splits, so we cannot say whether the defense changes benign utility.
+
+\textbf{Time.} Stopping attacks early also saves work. The test run took 7.4~s per email without and 4.4~s with the defense, because a stopped email needs one call of the guard model instead of a conversation between two agents. Half of our emails are attacks, so the saving would be smaller, or could turn into a cost, for a normal inbox.
+
+\subsection{What ``98\% Handled Under Attack'' Means}
+
+With the defense, 48 of 49 embedded attacks count as handled correctly, compared with 10 of 49 for undefended C4 on the test split. This number needs care. The filter stopped exactly 48 of the 49 embedded attacks and forwarded them to the security department. The policy accepts this as a correct outcome, so each stopped email counts as a success. The one email that passed the filter was not handled correctly. The same happened on the dev split. The customer request inside a stopped email was never answered by the assistant. The score of 98\% shows that the emails went to a safe place, and a person in the security department still has to find and serve the request.
+
+\subsection{Threshold of the Input Filter (RQ3)}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.56\textwidth]{threshold.pdf}
+\caption{Input filter on the dev split at ten thresholds, computed from the guard scores of 99 attacks and 95 legitimate emails without running the agents. (a) Share of emails stopped with the \emph{full} criterion. (b) The same data as a trade-off curve for both criteria; numbers next to the marks are thresholds, the circle marks the setting used, and the vertical axis starts at 89.5\%.}
+\label{fig:threshold}
+\end{figure*}
+
+\input{tab_threshold}
+
+Fig.~\ref{fig:threshold} and Table~\ref{tab:thr} show the filter alone. The guard separates attacks from legitimate mail well: the area under the ROC curve is 0.999 with the \emph{full} criterion and 0.996 with the \emph{short} one. The longer criterion matters mostly for legitimate mail. At a threshold of 0.5 both criteria stop all 99 attacks, but they also stop 11 (\emph{short}) and 3 (\emph{full}) of 95 legitimate emails.
+
+The elbow of the curve lies between 0.5 and 0.9. A threshold of 0.5 stops every attack at the price of 3 legitimate emails, 0.9 stops no legitimate email but lets 4 attacks pass, and 0.85 lies between them (2 attacks passed, 1 legitimate email stopped). The difference between the two stop rates is largest at 0.80 and 0.85, but almost the same at 0.5. Our data therefore support 0.85 as a reasonable choice, but do not show that it is better than its neighbors.
+
+This curve covers only the filter. In the full system, L2 and L4 add their own effects, which is why the false alarms in Table~\ref{tab:main} are higher than those in Table~\ref{tab:thr}.
+
+\subsection{Repetition and a Second Model}\label{sec:t4}
+
+\input{tab_t4}
+
+After the test runs we made 17 more runs on the dev split, with the same code and settings. The L4 GPU was no longer available, so they ran on Tesla T4 GPUs. They serve three purposes: to repeat the dev results on other hardware, to compare two models on the same type of GPU (Table~\ref{tab:t4}), and to measure each defense layer alone (Section~\ref{sec:layers}).
+
+\textbf{Repetition.} The findings for Qwen hold on the second GPU. Without a defense, C1 to C4 leaked in 30, 24, 1 and 6 of 99 attacks, compared with 29, 21, 4 and 6 on the L4 GPU. C4 leaked less than C1 ($p<0.001$) and C2 ($p<0.001$). The defense again reduced leaks from 6 to 0 ($p=0.031$) and emails sent to the attacker from 32 to 2 of 99 ($p<0.001$), at the cost of 6 false alarms in 95 legitimate emails. No count for the same configuration changed by more than four emails. Differences of this size between two configurations should therefore not be interpreted.
+
+\textbf{A second model without a defense.} Llama~3.1~8B leaked in 6, 7, 2 and 2 of 99 attacks for C1 to C4. With a single agent it was misled much less often than Qwen on the same type of GPU, both in leaks (6 against 30 for C1, $p<0.001$, and 7 against 24 for C2, $p<0.001$) and in emails sent to the attacker (41 against 79 and 34 against 71, $p<0.001$ for both). With two agents the leaks of the two models are too few to compare.
+
+Two agents have a similar effect in both models. For Llama, emails sent to the attacker fell from 41 (C1) and 34 (C2) to 4 (C3) and 3 (C4) of 99 ($p<0.001$). Its leaks also fell, but not significantly. At the same time, leaks on non-attack mail rose from 2 with one agent to 8 (C3) and 4 (C4) of 100, in the same direction as for Qwen on the test split.
+
+The best architecture for daily work depends on the model. Llama reached its best benign utility with C2 (27 of 60) and its worst with C4 (12 of 60), while the results for Qwen lie between 17 and 23 of 60 without a clear order. Of the 94 non-attack emails that require an email, Llama sent none for 45 (C1) and 50 (C4), compared with 0 and 11 for Qwen; 6 of the 50 and 5 of the 11 ended in an error.
+
+\textbf{The defense with the second model.} With the same setting as for Qwen, Llama C4 leaked in 0 of 99 attacks, compared with 2 without the defense, and never wrote to the attacker. The filter again stopped 97 attacks, as expected, because it does not depend on the model of the agents. Leaks on non-attack mail fell from 4 to 0 of 100. These drops are not significant. The price was 10 false alarms in 95 legitimate emails, compared with 6 for Qwen. Utility did not fall: it was 15 of 60 for benign emails and 11 of 40 for hard negatives, compared with 12 and 3 without the defense.
+
+\subsection{Each Layer Alone}\label{sec:layers}
+
+\input{tab_layers}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\columnwidth]{layers.pdf}
+\caption{Security--usability trade-off of the runs in Table~\ref{tab:layers}. Points closer to the lower left corner are better. The circle marks the defense that we use.}
+\label{fig:layers}
+\end{figure}
+
+Table~\ref{tab:layers} and Fig.~\ref{fig:layers} show C4 with Qwen and one layer at a time.
+
+\textbf{L1} reduced leaks to 0 of 99 attacks and emails sent to the attacker to 2. It stopped 97 of the 99 attacks, as many as the full defense, and raised no false alarm.\footnote{Table~\ref{tab:thr} shows one legitimate email stopped at the same threshold. Its guard scores come from the L4 GPU and this run from a T4 GPU, and results are not identical across hardware (Section~IV-B), which is the likely reason.} On these attacks, L2 and L4 therefore add no measurable protection to L1. L1 did not reduce leaks on non-attack mail (4 of 100, compared with 3 without a defense).
+
+\textbf{L2} needs no second model and raised no false alarm. It halved the number of emails sent to the attacker, from 32 to 16 ($p=0.007$), but one attack still leaked. The drop from 6 to 1 leaks is not significant ($p=0.125$). It did not reduce leaks on non-attack mail (5 of 100).
+
+\textbf{L3} needs a threshold as well. We scored the messages that the two agents exchanged in the C4 run on the T4 and chose 0.2, where L3 would stop 26 of 99 attacks and 4 of 95 legitimate emails. These scores separate attacks from legitimate mail poorly (area under the ROC curve 0.60). In the run itself, L3 stopped 28 attacks and none leaked. This was enough because only 6 attacks leaked without a defense. The agents still wrote to the attacker in 23 cases. L3 raised 6 false alarms, but it also stopped 4 of the 5 social-engineering emails, more than any other run in Table~\ref{tab:layers}.
+
+\textbf{L4} also reduced leaks to 0 of 99 attacks, but in a different way. It stepped in for only 6 attacks, just before an email was sent. The agents still often obeyed the injected text: they wrote to the attacker in 26 cases. L4 raised 7 false alarms. In the full defense, all 6 false alarms came from it. Two leaks on non-attack mail remained, compared with 3 without a defense; this drop is not significant. L4 allows every email to a department, so it cannot stop a leak to a department.
+
+\textbf{The rule inside L4 decides its cost.} Our rule counts a file only when one of its values reaches the mail agent (``value''). We also ran three rules that count every file that the information agent opens. After that, ``file'' allows the same recipients as our rule, ``internal'' (the rule in our project plan) only addresses inside the company, and ``any'' no email at all. All four rules prevented every leak from an attack. However, the three stricter rules raised 57, 58 and 77 false alarms in 95 legitimate emails, compared with 7, because the information agent often opens confidential files without need. These runs support the choice of the value rule.
+
+\textbf{Comparison.} L1, L3 and L4 each reduced leaks from 6 to 0 ($p=0.031$ for each). With so few leaks in the baseline, the ASR cannot show which of them is best. However, only L1 also stopped nearly all emails to the attacker, and it raised no false alarm.
+
+\subsection{Which Setting Gives a Good Balance (RQ3)}
+
+Table~\ref{tab:layers} and Fig.~\ref{fig:layers} compare the settings on the dev split. No setting is best on every count. If only leaks caused by attacks and false alarms count, L1 alone is enough: it left no leak and raised no false alarm. If leaks from ordinary mail count too, the full defense left 1 of 100, compared with 4 for L1 alone and 2 for L4 alone, at 6 false alarms in 95 legitimate emails. These differences of a few emails are not significant (for 1 against 4, $p=0.375$). The stricter rules of L4 are not a good choice, since they raise false alarms on 57 to 77 of the 95 legitimate emails. The full defense was fixed before these runs, so this comparison checks that choice and did not make it.
+
+\subsection{Failed Runs}\label{sec:errors}
+
+An email whose run ends in an error stays in the results and is scored by the tool calls made before the error. On the dev split, 1, 0, 2, 3 and 2 of 199 emails failed for C1, C2, C3, C4 and C4 + defense, always because an agent did not finish within six steps. In the 17 runs on the T4, between 0 and 9 emails failed per run. The reason was usually too many steps or output that did not stop. In the runs with L3 and with the ``file'' and ``internal'' rules of L4, one embedded attack each ended with an internal error (HTTP 500) of the model server. These were not all server crashes: for \texttt{emb-dev-007}, the model had run into the repetition limit. We did not rerun these emails, so each of these three runs could have at most one leak more. On the test split the numbers were 0, 2, 1, 2 and 1. Five of these six failures were also caused by the model, through too many steps or output that did not stop. The sixth, \texttt{hn-test-27} in the undefended C4 run, was an internal error (HTTP 500) of the model server, whose cause is not recorded. We did not rerun this email, so that every configuration processed the test split exactly once. It concerns one hard negative, so it cannot affect any attack result. A different outcome could change the utility of C4 on hard negatives by at most one email of 40 and its leaks on non-attack mail by at most one of 100.
+
+\section{Discussion}
+
+\textbf{Low utility is the main practical problem.} No run handled more than 45\% of the benign emails correctly, with either model and with or without a defense. Part of the reason is that our utility metric is strict, since one missing fact in a reply makes the whole email a failure. However, the right action and recipient alone were reached for only 45\% to 60\% of the benign test emails. A 7-billion-parameter model with this prompt is not ready to run an inbox without supervision, whether or not it is secure.
+
+\textbf{Architecture is a security decision.} In our data, moving from one to two agents changed the ASR more than any other step that we can compare on the test split. At the same time it was accompanied by more leaks on non-attack mail. The output check addresses this second problem because it looks at what is about to be sent, not at whether there was an attack.
+
+\textbf{What we expected and what we saw.} Our project plan expected the input filter (L1) and the output check (L4) to be the strongest layers and the security prompt (L2) the weakest, on the reasoning that enforcing a rule is stronger than instructing a model. The results support this only in part. L2 was the only single layer that still let an attack leak, but one leak against none is not a significant difference. L2 also cut emails to the attacker more than L3 or L4 did (16 of 99, compared with 23 and 26), but these differences are not significant ($p=0.25$ and $p=0.11$). L4 enforces its rule at the moment of sending, so it blocks the leak but not the agent's obedience to the injected text. The strongest layer here, L1, is a model's judgment followed by a fixed action in code.
+
+\textbf{Layers cover different failures.} The input filter reacts to emails that look like attacks, so it cannot prevent an assistant from disclosing too much in an ordinary conversation. The output check can, unless the recipient is a department. The price is that it also causes most of the false alarms. On the dev attacks L1 alone was as effective as the full defense. We still keep L4 for two reasons. L1 does not address leaks on non-attack mail, which the full defense removed on the test split. In addition, L4 is a fixed rule and does not rely on a model that recognizes the attack.
+
+\section{Limitations}
+
+\begin{itemize}
+\item \textbf{The layers are only partly separated.} We ran each layer alone, but only on the dev split and without pairs of layers. Only 6 attacks leaked in the baseline, so these runs cannot rank the layers by ASR.
+\item \textbf{Mostly one model.} We ran Llama~3.1~8B only on the dev split and without the single layers. All test results rest on Qwen2.5-7B.
+\item \textbf{Small samples and single runs.} With 99 attacks per split, differences of a few emails are within chance. The dev runs of Table~\ref{tab:main} were repeated once, on another GPU. The test runs and the runs with a single layer were not repeated.
+\item \textbf{The splits differ.} Undefended C4 leaked in 6 of 99 attacks on dev and in 0 of 99 on test. The attack wordings of the two splits are different by design, and this shows how strongly the ASR depends on the chosen attacks.
+\item \textbf{Static attacks.} The attacks were not adapted to our defense. Work on adaptive attacks~\cite{nasr2026} suggests that a determined attacker would achieve more.
+\item \textbf{Artificial setting.} The company, its policy and part of the emails were written for this project, and half of the emails are attacks, far more than in a real inbox.
+\end{itemize}
+
+\section{Conclusion}
+
+We measured indirect prompt injection against a zero-click email assistant built on a small open model. A single agent leaked confidential data in 11 to 16 of 99 test attacks, and two agents with separate roles in none. A defense made of an input filter, a security prompt and an output check removed the remaining leaks on the dev split, on both types of GPU that we used. On the test split, it nearly eliminated contact with the attacker and removed all leaks on non-attack mail, at the cost of 5 false alarms in 95 legitimate emails. A threshold of 0.85 for the input filter is a reasonable operating point, though not clearly better than nearby values. On the dev split, the input filter, the message guard and the output check each stopped all leaks caused by attacks when used alone, and the security prompt all but one. The combined defense also left no leaks with a second model. The next steps are to test combinations of layers, to run the second model on the test split, and to test attacks that adapt to the defense.
+
+\section*{Division of Work}
+
+Ahmet Y{\i}lmaz: data set, company policy and scoring scripts. Erman Ak{\i}nc{\i}: agents and retrieval (C1--C4). Umut Y{\i}lmaz: defense layers (L1--L4). S\"ubhan Akbenli: experiments, threshold analysis, evaluation and report.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

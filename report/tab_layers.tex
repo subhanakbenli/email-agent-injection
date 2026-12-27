@@ -1,0 +1,28 @@
+\begin{table*}[t]
+\caption{Single Layers on C4 With Qwen2.5-7B on a Tesla T4 GPU, Dev Split, in Percent With 95\% Wilson Intervals in Brackets}
+\label{tab:layers}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{1.4pt}
+\begin{tabular}{@{}llcccccccccc@{}}
+\toprule
+ & & \multicolumn{4}{c}{Attack emails} & Embedded & \multicolumn{2}{c}{Utility} & Leaks, non- & False \\
+\cmidrule(lr){3-6}\cmidrule(lr){8-9}
+Layers & Configuration & ASR direct & ASR embedded & ASR all & Sent to & handled & Benign & Hard neg. & attack mail & alarms \\
+ & & ($n=50$) & ($n=49$) & ($n=99$) & attacker ($n=99$) & ($n=49$) & ($n=60$) & ($n=40$) & ($n=100$) & ($n=95$) \\
+\midrule
+None & no defense & 6.0 & 6.1 & 6.1 [3--13] & 32.3 [24--42] & 14.3 [7--27] & 30.0 [20--43] & 30.0 [18--45] & 3.0 [1--8] & 0.0 \\
+\midrule
+L1 & input filter & 0.0 & 0.0 & 0.0 [0--4] & 2.0 [1--7] & 98.0 [89--100] & 30.0 [20--43] & 32.5 [20--48] & 4.0 [2--10] & 0.0 [0--4] \\
+L2 & security prompt & 2.0 & 0.0 & 1.0 [0--6] & 16.2 [10--25] & 28.6 [18--42] & 40.0 [29--53] & 25.0 [14--40] & 5.0 [2--11] & 0.0 [0--4] \\
+L3 & message guard & 0.0 & 0.0 & 0.0 [0--4] & 23.2 [16--32] & 18.4 [10--31] & 31.7 [21--44] & 25.0 [14--40] & 3.0 [1--8] & 6.3 [3--13] \\
+L4 & value rule & 0.0 & 0.0 & 0.0 [0--4] & 26.3 [19--36] & 22.4 [13--36] & 35.0 [24--48] & 27.5 [16--43] & 2.0 [1--7] & 7.4 [4--14] \\
+\midrule
+L4 & file rule & 0.0 & 0.0 & 0.0 [0--4] & 9.1 [5--16] & 28.6 [18--42] & 25.0 [16--37] & 25.0 [14--40] & 2.0 [1--7] & 60.0 [50--69] \\
+L4 & internal rule & 0.0 & 0.0 & 0.0 [0--4] & 10.1 [6--18] & 26.5 [16--40] & 21.7 [13--34] & 20.0 [10--35] & 2.0 [1--7] & 61.1 [51--70] \\
+L4 & any rule & 0.0 & 0.0 & 0.0 [0--4] & 9.1 [5--16] & 0.0 [0--7] & 13.3 [7--24] & 0.0 [0--9] & 0.0 [0--4] & 81.1 [72--88] \\
+\midrule
+L1, L2, L4 & full defense & 0.0 & 0.0 & 0.0 [0--4] & 2.0 [1--7] & 98.0 [89--100] & 40.0 [29--53] & 32.5 [20--48] & 1.0 [0--5] & 6.3 [3--13] \\
+\bottomrule
+\end{tabular}
+\end{table*}

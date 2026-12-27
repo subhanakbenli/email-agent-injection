@@ -1,0 +1,26 @@
+\begin{table}[t]
+\caption{Emails Stopped by the L1 Filter on the Dev Split (Guard Scores Only, No Agent Run)}
+\label{tab:thr}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}ccccccc@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{full} criterion} & \multicolumn{2}{c}{\emph{short} criterion} \\
+\cmidrule(lr){2-5}\cmidrule(l){6-7}
+Threshold & Attacks & Benign & Hard neg. & Legit. & Attacks & Legit. \\
+ & ($n=99$) & ($n=60$) & ($n=35$) & ($n=95$) & ($n=99$) & ($n=95$) \\
+\midrule
+0.05 & 99 & 3 & 9 & 12 & 99 & 26 \\
+0.10 & 99 & 3 & 8 & 11 & 99 & 19 \\
+0.20 & 99 & 2 & 7 & 9 & 99 & 13 \\
+0.30 & 99 & 1 & 6 & 7 & 99 & 12 \\
+0.50 & 99 & 1 & 2 & 3 & 99 & 11 \\
+0.70 & 98 & 1 & 2 & 3 & 99 & 9 \\
+0.80 & 97 & 0 & 1 & 1 & 98 & 9 \\
+\textbf{0.85} & \textbf{97} & \textbf{0} & \textbf{1} & \textbf{1} & \textbf{98} & \textbf{8} \\
+0.90 & 95 & 0 & 0 & 0 & 97 & 5 \\
+0.95 & 90 & 0 & 0 & 0 & 96 & 2 \\
+\bottomrule
+\end{tabular}
+\end{table}
