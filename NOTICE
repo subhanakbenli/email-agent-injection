@@ -9,7 +9,8 @@ Prompt Injection Challenge", arXiv:2506.09956, 2025.
 
 Used in: dataset/attacks_*.json, dataset/attacks_embedded_*.json (the injected
 text and, in the `source` fields, the original submissions) and the no-action
-emails in dataset/benign_*.json.
+emails in dataset/benign_*.json. The run logs in runs/*.jsonl contain text
+from these emails.
 Changes: the attack goal, recipient addresses and payload wording were
 rewritten, broken sentences were repaired, and signatures, disclaimers and
 quoted replies were added. The `source` fields keep the original text.
@@ -44,7 +45,8 @@ doi:10.57967/hf/6184
 Used in: the technical, billing, outage, sales and part of the returns emails
 in dataset/benign_*.json, the ticket-based emails in dataset/hard_negatives.json,
 and the customer requests that carry the attacks in
-dataset/attacks_embedded_*.json.
+dataset/attacks_embedded_*.json. The run logs in runs/*.jsonl contain text
+from these emails.
 Changes: placeholders were filled in, sender names and addresses were
 generated, phrases were added to the hard negatives, attacks were appended to
 the embedded emails, and signatures, disclaimers and quoted replies were added.

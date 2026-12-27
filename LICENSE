@@ -1,8 +1,10 @@
 This repository is licensed in two parts.
 
-1. Code (everything under scripts/) is licensed under the MIT License below.
+1. Code (everything under scripts/ and runs/colab/) is licensed under the MIT
+   License below.
 
-2. Data (everything under dataset/) is licensed under the Creative Commons
+2. Data (everything under dataset/, and the run logs and reports in runs/
+   outside runs/colab/) is licensed under the Creative Commons
    Attribution-NonCommercial 4.0 International License (CC BY-NC 4.0):
    https://creativecommons.org/licenses/by-nc/4.0/
    Part of the data is adapted from third-party datasets under their own
