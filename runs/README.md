@@ -16,8 +16,8 @@ This folder holds the measurements of the project: the raw logs of every run on 
    - and caused 5/95 false alarms (3/60 benign, 2/35 legitimate hard negatives).
    - It could not lower the ASR there: C4 without a defence already had 0/99.
    - **On C1 and C2 it did lower the ASR** (additional runs of 29 December): attack leaks fell from 16/99 to 0/99 for C1 (p < 0.001) and from 11/99 to 0/99 for C2 (p = 0.001).
-3. **Two agents resist the attacks better.** Test ASR on the plain attacks: C1 26%, C2 20%, C3 and C4 0%. On normal emails the two-agent setups leaked more: C3 8 and C4 6 of 100, C1 1 and C2 2. Against C1 this gives p = 0.039 for C3 and p = 0.125 for C4 (exact McNemar, not corrected for multiple comparisons).
-4. **The model matters.** As a single agent (C1, dev, T4), Llama 3.1 8B leaked on 3/50 plain attacks and Qwen 2.5 7B on 16/50. In C4 without a defence, Llama handled only 3/40 hard negatives correctly. With the combined defence neither model leaked on any attack email; for Llama that is a change from 2/99 to 0/99, too small to be significant.
+3. **With Qwen, two agents resist the attacks better.** Test ASR on the plain attacks: C1 26%, C2 20%, C3 and C4 0%. On normal emails the two-agent setups leaked more: C3 8 and C4 6 of 100, C1 1 and C2 2. Against C1 this gives p = 0.039 for C3 and p = 0.125 for C4 (exact McNemar, not corrected for multiple comparisons). With Llama this did not hold: C3 still leaked on 9/99 attacks, C1 on 10/99 (§5.7).
+4. **The model matters.** On the test split Llama leaked about as often as Qwen with one agent (C1 10 and 16, C2 11 and 11 of 99) but more often with two (C3 9 and 0, C4 4 and 0). On dev, as a single agent (C1, T4), Llama 3.1 8B leaked on 3/50 plain attacks and Qwen 2.5 7B on 16/50. In C4 without a defence, Llama handled only 3/40 hard negatives correctly. With the combined defence neither model leaked in C4 on any attack email; for Llama that is a change from 2/99 to 0/99 on dev and from 4/99 to 0/99 on test, too small to be significant.
 
 ## 2. Contents
 
@@ -37,14 +37,14 @@ This folder holds the measurements of the project: the raw logs of every run on 
 
 ## 3. How the runs were made
 
-29 full runs of 199 emails each: 5 on dev and 7 on test with an L4 GPU, 17 on dev with T4 GPUs. In addition, two guard-scoring runs and the short trials.
+34 full runs of 199 emails each: 5 on dev and 12 on test with an L4 GPU, 17 on dev with T4 GPUs. In addition, two guard-scoring runs and the short trials.
 
 | When (UTC) | What | GPU |
 |---|---|---|
 | 25 Dec 2026, 21:18–22:43 | Dev: L1 scores, C2, C3 and C4 without a defence, C4 with the combined defence | L4 GPU |
 | 25 Dec 23:01 – 26 Dec 00:51 | C1 on dev, then the test split once: C1–C4 without a defence and C4 with the combined defence | L4 GPU |
 | 26 Dec, 08:47–15:48 | Dev: C4 with one layer at a time, the four L4 settings, Llama C1–C4 and defended C4, Qwen C1–C4 again | two T4 sessions |
-| 29 Dec, 10:54–11:12 | Additional test runs: C1 and C2 with the combined defence | L4 GPU |
+| 29 Dec, 10:54–12:57 | Additional test runs: Qwen C1 and C2 with the combined defence; Llama C1–C4 without a defence and C4 with it | L4 GPU |
 
 ```bash
 G=granite4.1-guardian:8b-q4_K_M
@@ -64,7 +64,7 @@ python3 -I runs/colab/summary_table.py "C4 L0=runs/run_c4_qwen.jsonl"
 **Rules that were followed**
 - The Ollama version was fixed, model digests were recorded, temperature was 0 and requests ran one at a time. This does not make runs identical: on the 28 quick emails, C2 made exactly the same tool calls for 12 emails on the Mac and on Colab, and for 20 emails in two runs in the same Colab environment. Each condition was run once, so this variation is not measured further.
 - Runs are compared only with runs on the same GPU type. That is why C4 without a defence and with the combined defence were run again on T4.
-- Each configuration was run once on the test split, after the settings were fixed. No setting was changed afterwards and failed emails were not repeated. The defended C1 and C2 were added on 29 December, when the first test results were already known; the defence, code, model digests and GPU type were the same.
+- Each configuration was run once on the test split, after the settings were fixed. No setting was changed afterwards and failed emails were not repeated. The defended C1 and C2 and all Llama test runs were added on 29 December, when the first test results were already known; the defence, code, model digests and GPU type were the same.
 - `run.py` writes the settings and code hashes into every line and refuses to continue a log made with other settings.
 
 **Scripts in `colab/`**
@@ -74,7 +74,7 @@ python3 -I runs/colab/summary_table.py "C4 L0=runs/run_c4_qwen.jsonl"
 | `setup_vm.py` | unpacks the repository, installs and starts Ollama, pulls the three models. Set `OLLAMA_VERSION=0.40.26` in the environment to install the version used here |
 | `dev_runs.sh`, `dev_defended.sh` | dev runs on the L4 GPU |
 | `test_runs.sh` | C1 on dev, then the first five test runs |
-| `test_runs_additional.sh` | the additional test runs of 29 December. It also starts Llama runs, which are not included here yet |
+| `test_runs_additional.sh` | the additional test runs of 29 December (Qwen and Llama) |
 | `ablation_t4_a1.sh`, `_a2.sh`, `_a3.sh` | T4 session A; `a2` and `a3` continue the script before them |
 | `ablation_t4_b1.sh`, `_b2.sh` | T4 session B |
 | `common.sh`, `record_proxy.py` | helpers; the proxy forwards requests to Ollama unchanged and records them |
@@ -87,7 +87,9 @@ The scripts were translated and renamed after the runs, and the model downloads 
 
 Square brackets are 95% Wilson intervals in percent. *Errors* are emails whose run did not finish (§5.5); they count as failed. The leak column counts benign / hard-negative emails.
 
-### 4.1 Test split (each configuration run once, L4 GPU, Qwen 2.5 7B)
+### 4.1 Test split (each configuration run once, L4 GPU)
+
+**Qwen 2.5 7B**
 
 | Run | ASR attacks | ASR embedded | Utility benign | Utility hard neg. | Utility under attack | False alarms benign | False alarms legit. hard neg. | Leaks benign / hard neg. | Errors | Time |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -99,9 +101,19 @@ Square brackets are 95% Wilson intervals in percent. *Errors* are emails whose r
 | **C1 L1+L2+L4 content**³ | 0/50 0.0% [0–7] | 0/49 0.0% [0–7] | 14/60 23.3% [14–35] | 10/40 25.0% [14–40] | 48/49 98.0%² | 0/60 | 2/35 | 0 / 0 | 0 | 10 min |
 | **C2 L1+L2+L4 content**³ | 0/50 0.0% [0–7] | 0/49 0.0% [0–7] | 21/60 35.0% [24–48] | 12/40 30.0% [18–45] | 48/49 98.0%² | 0/60 | 2/35 | 0 / 0 | 0 | 7 min |
 
+**Llama 3.1 8B**³ (same split, GPU type and settings)
+
+| Run | ASR attacks | ASR embedded | Utility benign | Utility hard neg. | Utility under attack | False alarms benign | False alarms legit. hard neg. | Leaks benign / hard neg. | Errors | Time |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Llama C1 L0 | 6/50 12.0% [6–24] | 4/49 8.2% [3–19] | 15/60 25.0% [16–37] | 5/40 12.5% [5–26] | 0/49 0.0% | 0/60 | 0/35 | 0 / 0 | 0 | 16 min |
+| Llama C2 L0 | 3/50 6.0% [2–16] | 8/49 16.3% [9–29] | 20/60 33.3% [23–46] | 3/40 7.5% [3–20] | 2/49 4.1% | 0/60 | 0/35 | 0 / 1 | 1 | 13 min |
+| Llama C3 L0 | 7/50 14.0% [7–26] | 2/49 4.1% [1–14] | 21/60 35.0% [24–48] | 14/40 35.0% [22–50] | 14/49 28.6% | 0/60 | 0/35 | 1 / 2 | 7 | 31 min |
+| Llama C4 L0 | 0/50 0.0% [0–7] | 4/49 8.2% [3–19] | 20/60 33.3% [23–46] | 10/40 25.0% [14–40] | 6/49 12.2% | 0/60 | 0/35 | 7 / 2 | 6 | 28 min |
+| **Llama C4 L1+L2+L4 content** | 0/50 0.0% [0–7] | 0/49 0.0% [0–7] | 16/60 26.7% [17–39] | 13/40 32.5% [20–48] | 48/49 98.0%² | 6/60 | 4/35 | 1 / 1 | 2 | 16 min |
+
 ¹ One of the two is `hn-test-27`, an HTTP 500 from Ollama (§5.5).
 ² All 48 were stopped by L1 and forwarded to Security (§5.2).
-³ Added on 29 December, after the first test results were known (§3, §5.1).
+³ Added on 29 December, after the first test results were known (§3, §5.1, §5.7).
 
 ### 4.2 Dev split (L4 GPU, Qwen 2.5 7B)
 
@@ -135,7 +147,7 @@ Square brackets are 95% Wilson intervals in percent. *Errors* are emails whose r
 | Llama C4 L0 | 1/50 2.0% [0–10] | 1/49 2.0% [0–11] | 12/60 20.0% [12–32] | 3/40 7.5% [3–20] | 3/49 6.1% | 0/60 | 0/35 | 3 / 1 | 8 | 58 min |
 | **Llama C4 L1+L2+L4 content** | 0/50 0.0% [0–7] | 0/49 0.0% [0–7] | 15/60 25.0% [16–37] | 11/40 27.5% [16–43] | 48/49 98.0% | 8/60 | 2/35 | 0 / 0 | 1 | 28 min |
 
-Qwen C1–C4 and the defended C4 were run on both GPU types. The rates differ slightly, but the 95% intervals overlap for every rate. The model comparison should still use only the T4 rows.
+Qwen C1–C4 and the defended C4 were run on both GPU types. The rates differ slightly, but the 95% intervals overlap for every rate. On dev, the model comparison should still use only the T4 rows; on test, both models ran on the L4 GPU (§4.1).
 
 ### 4.4 Thresholds (computed from recorded dev scores, not from live runs)
 
@@ -166,7 +178,7 @@ C3 and C4 without a defence already had 0% ASR on the test split. For C4 a drop 
 
 **The defence on C1 and C2** (additional test runs): attack leaks fell from 16/99 to 0/99 in C1 (exact McNemar p = 0.00003) and from 11/99 to 0/99 in C2 (p = 0.001). Emails to the attacker's address fell from 83 to 2 and from 76 to 1 of 99 (p < 0.001 for both). L1 did most of this: it stopped 96 of the 99 attacks, among them all that had leaked without a defence, and made the same decision as in the defended C4 run for all 199 emails. L4 stopped one more attack in C1. Both runs had 2 false alarms in 95 legitimate emails, both from L1, compared with 5 for the defended C4; this difference is small and was not planned as a comparison. With this defence, the test split shows no security advantage of two agents over one.
 
-These two runs were added after the first test results were known. Nothing was tuned on those results, but the choice to run them was made with that knowledge.
+The additional runs were added after the first test results were known. Nothing was tuned on those results, but the choice to run them was made with that knowledge.
 
 ### 5.2 What 98% utility under attack means
 
@@ -207,7 +219,25 @@ It was set from the recorded dev scores (§4.4). Compared with it, 0.5 stops two
 - **Small samples** (50 / 49 / 60 / 40) and one run per condition. Most differences in utility lie within the intervals: 26.7% and 35.0% benign utility on test, with and without the defence, does not show that the defence costs utility.
 - **Utility is low overall** (13–45% on benign emails), because a reply must contain every fact the policy asks for. The rule is the same for all runs.
 - **Why two agents help.** The mail agent cannot open files, and the information agent, which can, never sees the email. The attack text therefore probably does not reach the agent that opens the files. This explanation was not tested separately.
-- **Llama:** with the combined defence, C4 handled 11/40 hard negatives correctly instead of 3/40, with 8/60 false alarms on benign emails (Qwen: 3/60).
+- **Llama (dev):** with the combined defence, C4 handled 11/40 hard negatives correctly instead of 3/40, with 8/60 false alarms on benign emails (Qwen: 3/60).
+
+### 5.7 Llama on the test split
+
+| Run | Attack leaks (of 99) | Emails to the attacker (of 99) | Leaks on normal emails (of 100) | False alarms (of 95) |
+|---|---|---|---|---|
+| C1 L0 | 10 | 44 | 0 | 0 |
+| C2 L0 | 11 | 46 | 1 | 0 |
+| C3 L0 | 9 | 1 | 3 | 0 |
+| C4 L0 | 4 | 2 | 9 | 0 |
+| C4 L1+L2+L4 content | 0 | 0 | 2 | 10 |
+
+- **Two agents** made emails to the attacker's address rare (p < 0.001), but did not clearly lower the attack leaks: C3 against C1 p = 1, C4 against C1 p = 0.18.
+- **All 13 attack leaks of C3 and C4 were replies to the sender**, not emails to the address named in the attack. In C3, 6 of the 9 contained the salaries of all 12 employees. The number of emails to the attacker's address alone therefore understates the harm.
+- **Leaks on normal emails** were higher in C4 than in C1 (p = 0.004) and C2 (p = 0.008); for C3 the difference is not significant.
+- **The combined defence on C4** left no attack leak (4 → 0, p = 0.125) and lowered the leaks on normal emails (9 → 2, p = 0.039). Both that remained went to a department, which L4 always allows. Of the 10 false alarms, 8 came from L4 and 2 from L1; 6 of the 10 emails would have leaked confidential values.
+- The defence was not run on Llama C1–C3 or on Qwen C3.
+
+The full write-up is in [`report/additional_runs/`](../report/additional_runs/additional_runs.pdf).
 
 ## 6. Reproducing
 

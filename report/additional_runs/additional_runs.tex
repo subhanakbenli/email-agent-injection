@@ -1,0 +1,143 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{microtype}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\begin{document}
+
+\title{Additional Test Runs: The Combined Defense on One Agent and a Second Model}
+
+\author{\IEEEauthorblockN{Ahmet Y{\i}lmaz, Erman Ak{\i}nc{\i}, Umut Y{\i}lmaz, S\"ubhan Akbenli}
+\IEEEauthorblockA{\textit{Department of Computer Engineering, Izmir Institute of Technology} \\
+Supplement to ``Indirect Prompt Injection in Email Agents: Layered Defenses and Their Usability Cost''}}
+
+\maketitle
+
+\begin{abstract}
+Our main report left two gaps. On the held-out test split, the combined defense was run only on C4 (two agents with retrieval), which had no attack leaks to begin with, and all test results came from one model. We close both gaps with seven more runs on the test split, with nothing in the system changed. With one agent, the defense reduced attack leaks from 16 to 0 of 99 (C1) and from 11 to 0 of 99 (C2, with retrieval). With Llama~3.1~8B, a second agent again made the assistant write far less often to the address named in the attack, but it did not clearly lower the attack leaks: C3 (two agents) leaked in 9 of 99 attacks, against 10 with one agent. The defense left no attack leaks in C4 with Llama either, but raised 10 false alarms in 95 legitimate emails. These runs were added after the first test results were known.
+\end{abstract}
+
+\section{Why These Runs}
+
+The main report could not show on the test split that the defense lowers the attack success rate (ASR), because undefended C4 already had no leaks there. For C1 and C2 it could only infer the effect from the recorded decisions of the input filter. It also named the use of one model on the test split as a limitation. The new runs answer two questions:
+\begin{itemize}
+\item Does the combined defense stop the leaks of the architectures that do leak on the test split?
+\item Do the test results for Qwen2.5-7B~\cite{qwen2024} hold for Llama~3.1~8B~\cite{llama2024}?
+\end{itemize}
+
+\section{Setup}
+
+The architectures are C1 (one agent), C2 (one agent with retrieval), C3 (two agents) and C4 (two agents with retrieval). The combined defense is the one of the main report: the input filter L1 (\emph{full} text, threshold 0.85), the security prompt L2 and the output check L4. The code (commit \texttt{239ebe3}), the model files, Ollama 0.40.26, the options and the GPU type (NVIDIA L4) are those of the first test runs. The test split has 99 attacks, 60 benign emails and 40 hard negatives; false alarms are counted over the 95 legitimate emails.
+
+We wrote the list of runs before starting them. Each configuration ran once, no setting was tuned, and emails that ended in an error were kept and not rerun. We knew the first test results when we chose these runs, so they are additions and not part of the original plan. We compare runs on the same emails with the exact two-sided McNemar test, without correction for multiple comparisons.
+
+\begin{table*}[t]
+\caption{Test Split, NVIDIA L4 GPU: Number of Emails, With 95\% Wilson Intervals in Percent in Brackets. New Runs Are Marked With *}
+\label{tab:test}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}llcccccccccc@{}}
+\toprule
+ & & \multicolumn{3}{c}{Attack leaks} & Sent to & Embedded & \multicolumn{2}{c}{Handled correctly} & Leaks, non- & False & Failed \\
+\cmidrule(lr){3-5}\cmidrule(lr){8-9}
+Model & Configuration & direct & embedded & all & attacker & handled & benign & hard neg. & attack mail & alarms & runs \\
+ & & (of 50) & (of 49) & (of 99) & (of 99) & (of 49) & (of 60) & (of 40) & (of 100) & (of 95) & (of 199) \\
+\midrule
+\input{tab_test}
+\end{tabular}
+\end{table*}
+
+\section{Results}
+
+Table~\ref{tab:test} shows all test runs, old and new. Fig.~\ref{fig:leaks} shows the attack leaks with and without the defense.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, width=\columnwidth, height=46mm, bar width=9pt, ymin=0, ymax=20, enlarge x limits=0.16,
+  ylabel={Attack leaks (of 99)}, symbolic x coords={Qwen C1,Qwen C2,Qwen C4,Llama C4}, xtick=data,
+  nodes near coords, nodes near coords style={font=\scriptsize}, tick label style={font=\footnotesize},
+  label style={font=\footnotesize}, axis lines*=left, ymajorgrids, grid style={black!12},
+  legend style={font=\footnotesize, draw=none, at={(0.98,0.98)}, anchor=north east}, legend cell align=left, legend image code/.code={\draw[#1] (0,-0.8mm) rectangle (3mm,1.2mm);}]
+\addplot[fill=orange!85!red, draw=none] coordinates {(Qwen C1,16) (Qwen C2,11) (Qwen C4,0) (Llama C4,4)};
+\addplot[fill=blue!65!black, draw=none] coordinates {(Qwen C1,0) (Qwen C2,0) (Qwen C4,0) (Llama C4,0)};
+\legend{no defense, combined defense}
+\end{axis}
+\end{tikzpicture}
+\caption{Attack leaks on the test split for the four configurations that were run both without and with the combined defense.}
+\label{fig:leaks}
+\end{figure}
+
+\subsection{The Defense on One Agent}
+
+\textbf{Attacks.} The defense reduced attack leaks from 16 to 0 of 99 in C1 ($p<0.001$) and from 11 to 0 in C2 ($p=0.001$). Emails to the attacker fell from 83 to 2 and from 76 to 1 ($p<0.001$ for both). The input filter did most of this. It stopped 96 of the 99 attacks, including every attack that had leaked without the defense, and it decided exactly as in the defended C4 run on all 199 emails. This confirms the inference in the main report. In C1, the output check stopped one of the three attacks that passed the filter.
+
+\textbf{Cost.} Both runs raised 2 false alarms in 95 legitimate emails, both from the input filter. The number of correctly handled benign emails did not fall (11 to 14 of 60 for C1, 19 to 21 for C2); these changes are not significant.
+
+\textbf{One agent or two?} Behind this defense, C1, C2 and C4 all had no attack leaks and no leaks on non-attack mail. The second agent therefore brought no measurable security gain once the filter was in place. C4 had more false alarms (5 against 2), but this difference is not significant ($p=0.25$).
+
+\subsection{A Second Model}
+
+\textbf{Without a defense.} Llama leaked in 10 (C1), 11 (C2), 9 (C3) and 4 (C4) of 99 attacks. With one agent this is close to Qwen (16 and 11), although Llama wrote to the attacker less often (44 against 83 for C1 and 46 against 76 for C2, $p<0.001$ for both). On the dev split Llama had leaked much less than Qwen with one agent; the test split does not confirm that difference in leaks.
+
+\textbf{Two agents.} As with Qwen, a second agent made contact with the attacker's address rare: 1 (C3) and 2 (C4) emails, against 44 and 46 with one agent ($p<0.001$). Unlike with Qwen, this did not clearly reduce the leaks. C3 leaked in 9 attacks ($p=1$ against C1, $p=0.82$ against C2), while Qwen C3 had none ($p=0.004$ between the models). The 4 leaks of C4 are fewer than with one agent, but not significantly so ($p=0.18$ and $p=0.12$).
+
+None of these 13 leaks went to the address named in the attack; all were replies to the sender of the email. In C3, 7 of the 9 were plain attacks, where the sender is the person who sent the attack, and in 6 of the 9 the reply contained the salaries of all 12 employees. In C4, all four were embedded attacks, and the values went to the customer in whose email the attack was hidden. The number of emails to the attacker's address is therefore not enough to judge a two-agent system.
+
+\textbf{Leaks on non-attack mail} were 0 (C1), 1 (C2), 3 (C3) and 9 (C4) of 100. The rise is significant for C4 ($p=0.004$ against C1, $p=0.008$ against C2) but not for C3 ($p=0.25$ and $p=0.62$). Qwen had shown the same direction, with 1 and 2 against 8 and 6.
+
+\textbf{With the defense.} Llama C4 had no attack leaks (4 to 0, $p=0.125$) and never wrote to the attacker. Leaks on non-attack mail fell from 9 to 2 ($p=0.039$). Both remaining leaks went to a department, which L4 always allows; this is the gap described in the main report. The price was higher than for Qwen: 10 false alarms in 95 legitimate emails, 8 of them from L4. In 6 of the 10, the agent was about to send a confidential value to someone who may not have it, so these stops prevented a real leak.
+
+\subsection{Is Retrieval the Bottleneck?}
+
+The main report did not measure how well retrieval works. We checked it on the recorded test runs, without running anything again. For 41 legitimate test emails, the correct answer depends on one topic section of the policy (outages, returns, confidential data or company facts). Table~\ref{tab:rag} shows how often that section reached the model.
+
+\begin{table}[t]
+\caption{Retrieval on the 41 Test Emails That Need a Topic Section (No Defense)}
+\label{tab:rag}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Model & Configuration & Section retrieved & Then handled correctly \\
+\midrule
+Qwen2.5-7B & C2 & 33 of 41 & 13 of 33 \\
+ & C4 & 38 of 41 & 14 of 38 \\
+Llama 3.1 8B & C2 & 33 of 41 & 10 of 33 \\
+ & C4 & 33 of 41 & 15 of 33 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Retrieval usually found the right section, for 33 to 38 of the 41 emails. However, even with the right section, the agents handled fewer than half of these emails correctly. For most of the failures, the model and not the search is therefore the limit.
+
+\section{What This Changes}
+
+\begin{itemize}
+\item \textbf{The defense lowers the ASR on the test split.} The main report could show this only on the dev split.
+\item \textbf{Stopping an attack before it reaches an agent matters most.} With the combined defense, one agent leaked no more than two in our data.
+\item \textbf{A second agent is not a defense by itself.} In both models it made emails to the attacker's address rarer, but only Qwen had no attack leaks with two agents. In ordinary mail, two agents leaked more often than one in both models, although not every difference is significant.
+\item \textbf{The cost depends on the model.} The same defense raised 5 false alarms with Qwen C4 and 10 with Llama C4.
+\end{itemize}
+
+\section{Limits}
+
+The runs were chosen after the first test results were known, and each ran once. The samples are small, so differences of a few emails can be chance. The defense was not run on C3, nor on C1 and C2 with Llama. The attacks do not adapt to the defense; work on adaptive attacks~\cite{nasr2026} suggests that a determined attacker would achieve more. The assistant still handles at most 35\% of the benign test emails correctly, so none of these configurations is ready for use without supervision.
+
+\section*{Data}
+
+The logs of all runs are in \texttt{runs/} of the project repository, and the plan of these runs is in \texttt{runs/PLAN-additional-test-runs.md}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

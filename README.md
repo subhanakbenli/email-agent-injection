@@ -87,6 +87,7 @@ Test split, run once per row, Qwen2.5-7B, 199 emails. The two rows marked ¹ wer
 - With one agent the combined defence lowered the attack leaks on the test split from 16/99 to 0/99 (C1, p < 0.001) and from 11/99 to 0/99 (C2, p = 0.001).
 - C4 without a defence already had no attack leak on the test split, so its test runs cannot show a lower ASR. On the dev split C4 went from 6/99 to 0/99.
 - On the test split the combined defence on C4 lowered the emails sent to the attacker (15 → 1, p = 0.0001) and the leaks on normal emails (6 → 0, p = 0.031), and caused 5 false alarms.
+- **Second model on the test split** (Llama 3.1 8B, added on 29 December): C1–C4 without a defence leaked on 10, 11, 9 and 4 of 99 attacks, C4 with the combined defence on none, with 10/95 false alarms. Unlike with Qwen, two agents did not clearly lower the attack leaks. The write-up of all additional runs is in [`report/additional_runs/`](report/additional_runs/additional_runs.pdf).
 - On the dev split, C4 with L1 alone also had no attack leak, and no false alarm, but the leaks on normal emails remained. Which setting is best depends on how much those leaks and the false alarms count.
 
 "Normal emails" are the benign and hard-negative emails together; "legitimate" leaves out the 5 social-engineering ones. The confidence intervals, the runs of each layer alone, the Llama comparison and the limits of these numbers are in [`runs/README.md`](runs/README.md).
@@ -97,6 +98,8 @@ Test split, run once per row, Qwen2.5-7B, 199 emails. The two rows marked ¹ wer
 ├── dataset/          the evaluation data (see dataset/README.md)
 │   ├── company/      policy, RAG chunks, directory, defence prompts, confidential files
 │   └── scoring/      leak patterns and attacker addresses, for the scorer only
+├── report/           the project report
+│   └── additional_runs/  supplement: the test runs added on 29 December
 ├── runs/             run logs, results and how they were produced (see runs/README.md)
 │   └── colab/        scripts that started the runs, and the table script
 └── scripts/

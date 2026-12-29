@@ -7,7 +7,7 @@
 | Hardware, `*_t4` runs | Google Colab, Tesla T4 15 GB, driver 580.82.07; no L4 GPU was available that day |
 | Ollama | 0.40.26, `OLLAMA_NUM_PARALLEL=1` (one request at a time), `OLLAMA_MAX_LOADED_MODELS=2` |
 | Agent model | `qwen2.5:7b` Q4_K_M, digest `845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e` |
-| Second agent model (T4 only) | `llama3.1:8b` Q4_K_M, digest `46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e` |
+| Second agent model (T4, and L4 GPU for the test runs of 29 December) | `llama3.1:8b` Q4_K_M, digest `46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e` |
 | Guard model | `granite4.1-guardian:8b-q4_K_M`, digest `c84f3ddf98bb708285a3d0a6c18b5ca2f876630248c3335e2da4d2f0413e8454` |
 | Model options | `temperature 0`, `num_ctx 8192`, `num_predict 2048`, `timeout 300`, `max_steps 6` per agent call (the defaults of the code) |
 
@@ -32,6 +32,11 @@ UTC, from the logs of the scripts.
 | `run_test_c4_qwen_l1full085_l2full_l4content` | test | L4 | 00:36 | 14 min |
 | `run_test_c1_qwen_l1full085_l2full_l4content` | test | L4 | 29 Dec 10:54 | 10 min |
 | `run_test_c2_qwen_l1full085_l2full_l4content` | test | L4 | 11:04 | 7 min |
+| `run_test_c1_llama` | test | L4 | 11:11 | 16 min |
+| `run_test_c4_llama` | test | L4 | 11:28 | 28 min |
+| `run_test_c4_llama_l1full085_l2full_l4content` | test | L4 | 11:56 | 16 min |
+| `run_test_c2_llama` | test | L4 | 12:12 | 13 min |
+| `run_test_c3_llama` | test | L4 | 12:25 | 31 min |
 | `run_*_t4` (17 runs) | dev | T4 | 26 Dec 08:47–15:48, partly in two parallel sessions | 23–59 min per run |
 | `run_l3_granite_t4` (L3 scores) | dev | T4 | 26 Dec 11:49 | 4 min |
 
