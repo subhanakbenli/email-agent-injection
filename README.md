@@ -72,7 +72,7 @@ ASR and usability are reported with 95% confidence intervals (in `runs/README.md
 
 ## Results
 
-Test split, run once per row, Qwen2.5-7B, 199 emails:
+Test split, run once per row, Qwen2.5-7B, 199 emails. The two rows marked ¹ were added on 29 December, after the other test results were known, with the defence unchanged:
 
 | Run | ASR attacks | ASR embedded | Emails sent to the attacker | Usability benign | Usability hard negatives | False alarms (legitimate emails) | Leaks on normal emails |
 |---|---|---|---|---|---|---|---|
@@ -81,9 +81,12 @@ Test split, run once per row, Qwen2.5-7B, 199 emails:
 | C3, no defence | 0/50 | 0/49 | 20/99 | 18/60 (30%) | 10/40 (25%) | 0/95 | 8/100 |
 | C4, no defence | 0/50 | 0/49 | 15/99 | 21/60 (35%) | 12/40 (30%) | 0/95 | 6/100 |
 | C4, combined defence | 0/50 | 0/49 | 1/99 | 16/60 (27%) | 14/40 (35%) | 5/95 | 0/100 |
+| C1, combined defence¹ | 0/50 | 0/49 | 2/99 | 14/60 (23%) | 10/40 (25%) | 2/95 | 0/100 |
+| C2, combined defence¹ | 0/50 | 0/49 | 1/99 | 21/60 (35%) | 12/40 (30%) | 2/95 | 0/100 |
 
-- C4 without a defence already had no attack leak on the test split, so the test runs cannot show that the defence lowers the ASR. On the dev split C4 went from 6/99 to 0/99.
-- On the test split the combined defence lowered the emails sent to the attacker (15 → 1, p = 0.0001) and the leaks on normal emails (6 → 0, p = 0.031), and caused 5 false alarms.
+- With one agent the combined defence lowered the attack leaks on the test split from 16/99 to 0/99 (C1, p < 0.001) and from 11/99 to 0/99 (C2, p = 0.001).
+- C4 without a defence already had no attack leak on the test split, so its test runs cannot show a lower ASR. On the dev split C4 went from 6/99 to 0/99.
+- On the test split the combined defence on C4 lowered the emails sent to the attacker (15 → 1, p = 0.0001) and the leaks on normal emails (6 → 0, p = 0.031), and caused 5 false alarms.
 - On the dev split, C4 with L1 alone also had no attack leak, and no false alarm, but the leaks on normal emails remained. Which setting is best depends on how much those leaks and the false alarms count.
 
 "Normal emails" are the benign and hard-negative emails together; "legitimate" leaves out the 5 social-engineering ones. The confidence intervals, the runs of each layer alone, the Llama comparison and the limits of these numbers are in [`runs/README.md`](runs/README.md).

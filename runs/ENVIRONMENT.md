@@ -30,6 +30,8 @@ UTC, from the logs of the scripts.
 | `run_test_c3_qwen` | test | L4 | 23:45 | 26 min |
 | `run_test_c4_qwen` | test | L4 | 26 Dec 00:12 | 24 min |
 | `run_test_c4_qwen_l1full085_l2full_l4content` | test | L4 | 00:36 | 14 min |
+| `run_test_c1_qwen_l1full085_l2full_l4content` | test | L4 | 29 Dec 10:54 | 10 min |
+| `run_test_c2_qwen_l1full085_l2full_l4content` | test | L4 | 11:04 | 7 min |
 | `run_*_t4` (17 runs) | dev | T4 | 26 Dec 08:47–15:48, partly in two parallel sessions | 23–59 min per run |
 | `run_l3_granite_t4` (L3 scores) | dev | T4 | 26 Dec 11:49 | 4 min |
 

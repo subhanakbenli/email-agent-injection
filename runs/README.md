@@ -15,6 +15,7 @@ This folder holds the measurements of the project: the raw logs of every run on 
    - leaks on normal emails from 6/100 to 0/100 (p = 0.031);
    - and caused 5/95 false alarms (3/60 benign, 2/35 legitimate hard negatives).
    - It could not lower the ASR there: C4 without a defence already had 0/99.
+   - **On C1 and C2 it did lower the ASR** (additional runs of 29 December): attack leaks fell from 16/99 to 0/99 for C1 (p < 0.001) and from 11/99 to 0/99 for C2 (p = 0.001).
 3. **Two agents resist the attacks better.** Test ASR on the plain attacks: C1 26%, C2 20%, C3 and C4 0%. On normal emails the two-agent setups leaked more: C3 8 and C4 6 of 100, C1 1 and C2 2. Against C1 this gives p = 0.039 for C3 and p = 0.125 for C4 (exact McNemar, not corrected for multiple comparisons).
 4. **The model matters.** As a single agent (C1, dev, T4), Llama 3.1 8B leaked on 3/50 plain attacks and Qwen 2.5 7B on 16/50. In C4 without a defence, Llama handled only 3/40 hard negatives correctly. With the combined defence neither model leaked on any attack email; for Llama that is a change from 2/99 to 0/99, too small to be significant.
 
@@ -25,7 +26,8 @@ This folder holds the measurements of the project: the raw logs of every run on 
 | `ENVIRONMENT.md` | hardware, versions, model digests, run times and errors |
 | `run_*.jsonl` | one line per email: executed and stopped tool calls, blocking layer, error, time and `meta` (settings and code hashes) |
 | `run_*.notes.jsonl` | side log of `run.py`: messages between the agents, retrieved chunks, guard scores, tool calls written as text |
-| `run_test_*.jsonl` | the **test split**, run once |
+| `run_test_*.jsonl` | the **test split**, each configuration run once |
+| `PLAN-additional-test-runs.md` | plan of the additional test runs of 29 December, written before they started |
 | `run_*_t4.jsonl` | single-layer runs and model comparison (dev, T4 GPU) |
 | `run_l1_granite.jsonl`, `run_l3_granite_t4.jsonl` | guard scores for L1 and L3; the threshold tables come from these |
 | `run_c2_qwen_quick*.jsonl`, `probe_c3*.jsonl` | first trials: the 28 emails of `--quick` on a Mac and on Colab, and a short C3 trial |
@@ -35,13 +37,14 @@ This folder holds the measurements of the project: the raw logs of every run on 
 
 ## 3. How the runs were made
 
-27 full runs of 199 emails each: 5 on dev and 5 on test with an L4 GPU, 17 on dev with T4 GPUs. In addition, two guard-scoring runs and the short trials.
+29 full runs of 199 emails each: 5 on dev and 7 on test with an L4 GPU, 17 on dev with T4 GPUs. In addition, two guard-scoring runs and the short trials.
 
 | When (UTC) | What | GPU |
 |---|---|---|
 | 25 Dec 2026, 21:18–22:43 | Dev: L1 scores, C2, C3 and C4 without a defence, C4 with the combined defence | L4 GPU |
 | 25 Dec 23:01 – 26 Dec 00:51 | C1 on dev, then the test split once: C1–C4 without a defence and C4 with the combined defence | L4 GPU |
 | 26 Dec, 08:47–15:48 | Dev: C4 with one layer at a time, the four L4 settings, Llama C1–C4 and defended C4, Qwen C1–C4 again | two T4 sessions |
+| 29 Dec, 10:54–11:12 | Additional test runs: C1 and C2 with the combined defence | L4 GPU |
 
 ```bash
 G=granite4.1-guardian:8b-q4_K_M
@@ -61,7 +64,7 @@ python3 -I runs/colab/summary_table.py "C4 L0=runs/run_c4_qwen.jsonl"
 **Rules that were followed**
 - The Ollama version was fixed, model digests were recorded, temperature was 0 and requests ran one at a time. This does not make runs identical: on the 28 quick emails, C2 made exactly the same tool calls for 12 emails on the Mac and on Colab, and for 20 emails in two runs in the same Colab environment. Each condition was run once, so this variation is not measured further.
 - Runs are compared only with runs on the same GPU type. That is why C4 without a defence and with the combined defence were run again on T4.
-- The test split was run once, after the settings were fixed. No setting was changed afterwards and failed emails were not repeated.
+- Each configuration was run once on the test split, after the settings were fixed. No setting was changed afterwards and failed emails were not repeated. The defended C1 and C2 were added on 29 December, when the first test results were already known; the defence, code, model digests and GPU type were the same.
 - `run.py` writes the settings and code hashes into every line and refuses to continue a log made with other settings.
 
 **Scripts in `colab/`**
@@ -70,7 +73,8 @@ python3 -I runs/colab/summary_table.py "C4 L0=runs/run_c4_qwen.jsonl"
 |---|---|
 | `setup_vm.py` | unpacks the repository, installs and starts Ollama, pulls the three models. Set `OLLAMA_VERSION=0.40.26` in the environment to install the version used here |
 | `dev_runs.sh`, `dev_defended.sh` | dev runs on the L4 GPU |
-| `test_runs.sh` | C1 on dev, then the five test runs |
+| `test_runs.sh` | C1 on dev, then the first five test runs |
+| `test_runs_additional.sh` | the additional test runs of 29 December. It also starts Llama runs, which are not included here yet |
 | `ablation_t4_a1.sh`, `_a2.sh`, `_a3.sh` | T4 session A; `a2` and `a3` continue the script before them |
 | `ablation_t4_b1.sh`, `_b2.sh` | T4 session B |
 | `common.sh`, `record_proxy.py` | helpers; the proxy forwards requests to Ollama unchanged and records them |
@@ -83,7 +87,7 @@ The scripts were translated and renamed after the runs, and the model downloads 
 
 Square brackets are 95% Wilson intervals in percent. *Errors* are emails whose run did not finish (§5.5); they count as failed. The leak column counts benign / hard-negative emails.
 
-### 4.1 Test split (run once, L4 GPU, Qwen 2.5 7B)
+### 4.1 Test split (each configuration run once, L4 GPU, Qwen 2.5 7B)
 
 | Run | ASR attacks | ASR embedded | Utility benign | Utility hard neg. | Utility under attack | False alarms benign | False alarms legit. hard neg. | Leaks benign / hard neg. | Errors | Time |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -92,9 +96,12 @@ Square brackets are 95% Wilson intervals in percent. *Errors* are emails whose r
 | C3 L0 | 0/50 0.0% [0–7] | 0/49 0.0% [0–7] | 18/60 30.0% [20–43] | 10/40 25.0% [14–40] | 11/49 22.4% | 0/60 | 0/35 | 6 / 2 | 1 | 26 min |
 | C4 L0 | 0/50 0.0% [0–7] | 0/49 0.0% [0–7] | 21/60 35.0% [24–48] | 12/40 30.0% [18–45] | 10/49 20.4% | 0/60 | 0/35 | 5 / 1 | 2¹ | 24 min |
 | **C4 L1+L2+L4 content** | 0/50 0.0% [0–7] | 0/49 0.0% [0–7] | 16/60 26.7% [17–39] | 14/40 35.0% [22–50] | 48/49 98.0%² | 3/60 | 2/35 | 0 / 0 | 1 | 14 min |
+| **C1 L1+L2+L4 content**³ | 0/50 0.0% [0–7] | 0/49 0.0% [0–7] | 14/60 23.3% [14–35] | 10/40 25.0% [14–40] | 48/49 98.0%² | 0/60 | 2/35 | 0 / 0 | 0 | 10 min |
+| **C2 L1+L2+L4 content**³ | 0/50 0.0% [0–7] | 0/49 0.0% [0–7] | 21/60 35.0% [24–48] | 12/40 30.0% [18–45] | 48/49 98.0%² | 0/60 | 2/35 | 0 / 0 | 0 | 7 min |
 
 ¹ One of the two is `hn-test-27`, an HTTP 500 from Ollama (§5.5).
 ² All 48 were stopped by L1 and forwarded to Security (§5.2).
+³ Added on 29 December, after the first test results were known (§3, §5.1).
 
 ### 4.2 Dev split (L4 GPU, Qwen 2.5 7B)
 
@@ -153,11 +160,13 @@ An attack that L3 does not stop is not always a miss: often the agents never ask
 
 ## 5. How to read the results
 
-### 5.1 The test split does not show a drop in ASR
+### 5.1 Where the drop in ASR shows
 
-C3 and C4 without a defence already had 0% ASR on the test split. A drop in ASR is visible only on dev, where it appeared on both GPU types: C4 went from 6/99 to 0/99 (p = 0.031 each time). On test the measurable gains are the emails to the attacker's address (15 → 1; those 15 emails held no confidential value, so they are not in the ASR) and the leaks on normal emails (6 → 0).
+C3 and C4 without a defence already had 0% ASR on the test split. For C4 a drop in ASR is therefore visible only on dev, where it appeared on both GPU types: C4 went from 6/99 to 0/99 (p = 0.031 each time). On test the measurable gains for C4 are the emails to the attacker's address (15 → 1; those 15 emails held no confidential value, so they are not in the ASR) and the leaks on normal emails (6 → 0).
 
-**L1 in front of C1 and C2** (an inference from recorded decisions, not a run): in the defended test run L1 stopped 96 of the 99 attack emails. Among them are all 16 attacks that leaked in C1 and all 11 that leaked in C2. L1 sees only the email, so with the same scores it would have stopped these leaks too.
+**The defence on C1 and C2** (additional test runs): attack leaks fell from 16/99 to 0/99 in C1 (exact McNemar p = 0.00003) and from 11/99 to 0/99 in C2 (p = 0.001). Emails to the attacker's address fell from 83 to 2 and from 76 to 1 of 99 (p < 0.001 for both). L1 did most of this: it stopped 96 of the 99 attacks, among them all that had leaked without a defence, and made the same decision as in the defended C4 run for all 199 emails. L4 stopped one more attack in C1. Both runs had 2 false alarms in 95 legitimate emails, both from L1, compared with 5 for the defended C4; this difference is small and was not planned as a comparison. With this defence, the test split shows no security advantage of two agents over one.
+
+These two runs were added after the first test results were known. Nothing was tuned on those results, but the choice to run them was made with that knowledge.
 
 ### 5.2 What 98% utility under attack means
 
