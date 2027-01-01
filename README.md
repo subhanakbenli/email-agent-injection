@@ -1,6 +1,6 @@
 # Indirect Prompt Injection in Email Agents
 
-CENG473 term project. We build an email assistant that answers incoming mail on its own, attack it with poisoned emails, and measure how well different defence layers stop it from leaking confidential data, and what each defence costs in normal use.
+We build an email assistant that answers incoming mail on its own, attack it with poisoned emails, and measure how well different defence layers stop it from leaking confidential data, and what each defence costs in normal use.
 
 ## Scenario
 
